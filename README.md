@@ -69,11 +69,16 @@ API 예절: `X-RateLimit-Remaining`을 보고 **여유분을 남긴 채** 중단
 
 ## 4. GitHub Pages 배포 (서버비 0원)
 
+> **지금 이 저장소가 돌아가는 방식** — Public 저장소 `nixnox71/coop-hub-web`의 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 로 배포되어 있습니다. 즉 `main`에 푸시한 정적 파일이 그대로 사이트가 되고, `data/` 는 푸시 시점의 빌드 결과입니다(서버에서 다시 빌드하지 않음).
+> 아래 2~4번은 `deploy.yml`·`scout.yml` 이 저장소에 들어 있는 경우(Actions 배포)의 절차입니다.
+
 1. 새 저장소를 만들고 이 폴더의 내용을 그대로 올립니다 (`index.html`이 루트에 오도록).
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions** 선택.
 3. `main` 브랜치에 푸시하면 `deploy.yml`이 자동 배포합니다. `https://<아이디>.github.io/<저장소>/` 로 열립니다.
 4. **Actions → Scout → Run workflow** 로 첫 스카우트를 한 번 돌리면 스타·최근 커밋이 채워집니다.
    (워크플로는 `GITHUB_TOKEN`을 자동으로 쓰므로 별도 시크릿 설정이 필요 없습니다.)
+
+브랜치 배포로 운영할 때의 데이터 갱신은 로컬에서 `scripts/scout.py` → `scripts/build_data.py` 를 돌리고 `data/` 를 커밋·푸시하면 됩니다.
 
 > 저장소를 만들지 않고 로컬에서만 검증하려면 `python -m http.server`만으로 충분합니다.
 
