@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Co-op Hub Web Tracker — 싱글게임 코옵 모드 현황</title>
+  <meta name="description" content="싱글 플레이 게임을 친구와 함께 즐길 수 있게 만든 587개 프로젝트를 한눈에. 플레이 가능 여부, 공유 범위, 최근 활동, 공식 링크까지 6시간마다 자동 갱신됩니다.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070b12">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Co-op Hub Web Tracker">
+  <meta property="og:description" content="싱글게임을 친구와 함께. 587개 코옵 프로젝트를 점수와 함께 추적합니다.">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip" href="#results" data-i18n="common.skip">Skip to the list</a>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Co-op Hub Web Tracker">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" role="presentation">
+            <path d="M12 6h9a13 13 0 0 1 0 26h-9A13 13 0 0 1 12 6Z" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".55"/>
+            <path d="M19 6h9a13 13 0 0 1 0 26h-9" fill="none" stroke="url(#brandGrad)" stroke-width="2.8" stroke-linecap="round"/>
+            <circle cx="14" cy="17" r="2.1" fill="currentColor"/>
+            <circle cx="26" cy="23" r="2.1" fill="currentColor"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#5eead4"/>
+                <stop offset="1" stop-color="#a3e635"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-text">Co-op&nbsp;Hub<span class="brand-sub" data-i18n="brand.sub">WEB TRACKER</span></span>
+      </a>
+
+      <nav class="nav" aria-label="Sections">
+        <a href="#results" data-i18n="nav.tracker">Tracker</a>
+        <a href="#recent" data-i18n="nav.recent">Recent</a>
+        <a href="#safety" data-i18n="nav.safety">Safety</a>
+        <a href="#method" data-i18n="nav.method">Scoring</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="pc-link" type="button" data-open-pc data-i18n="nav.pc">PC 앱</button>
+        <button class="lang-toggle" id="lang-toggle" type="button" data-i18n="lang.switch" aria-label="Switch language">English</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true">
+        <div class="hero-grid"></div>
+        <div class="hero-glow hero-glow-a"></div>
+        <div class="hero-glow hero-glow-b"></div>
+      </div>
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span><span data-i18n="hero.eyebrow">싱글게임을 친구와 함께</span></p>
+          <h1 data-i18n-html="hero.title">친구랑 같이 할 수 있는 게임, <em>여기 다 있습니다.</em></h1>
+          <p class="hero-sub" data-i18n="hero.sub">스팀 싱글게임을 코옵으로 바꿔 주는 모드·패치·에뮬레이터 프로젝트를 한 곳에서 추적합니다.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" type="button" data-jump-playable data-i18n="hero.cta">플레이 가능한 게임 보기</button>
+            <button class="btn btn-ghost" type="button" data-open-pc data-i18n="hero.cta2">PC용 Co-op Hub</button>
+          </div>
+          <ul class="hero-chips">
+            <li data-i18n="hero.chip1">서버비 0원 · 정적 사이트</li>
+            <li data-i18n="hero.chip2">6시간마다 자동 갱신</li>
+            <li data-i18n="hero.chip3">공식 링크만 연결</li>
+          </ul>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          <svg viewBox="0 0 420 360" class="ladder" role="presentation">
+            <defs>
+              <linearGradient id="barA" x1="0" y1="1" x2="0" y2="0">
+                <stop offset="0" stop-color="#5eead4" stop-opacity=".15"/>
+                <stop offset="1" stop-color="#5eead4"/>
+              </linearGradient>
+              <linearGradient id="barB" x1="0" y1="1" x2="0" y2="0">
+                <stop offset="0" stop-color="#a3e635" stop-opacity=".15"/>
+                <stop offset="1" stop-color="#a3e635"/>
+              </linearGradient>
+              <linearGradient id="link" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#5eead4"/>
+                <stop offset="1" stop-color="#a3e635"/>
+              </linearGradient>
+            </defs>
+            <g class="ladder-lines" stroke="rgba(148,163,184,.22)" stroke-width="1">
+              <line x1="40" y1="70" x2="380" y2="70"/>
+              <line x1="40" y1="140" x2="380" y2="140"/>
+              <line x1="40" y1="210" x2="380" y2="210"/>
+              <line x1="40" y1="280" x2="380" y2="280"/>
+            </g>
+            <g class="ladder-bars">
+              <rect x="58" y="252" width="46" height="28" rx="8" fill="url(#barA)"/>
+              <rect x="128" y="214" width="46" height="66" rx="8" fill="url(#barA)" opacity=".8"/>
+              <rect x="198" y="150" width="46" height="130" rx="8" fill="url(#barB)" opacity=".85"/>
+              <rect x="268" y="88" width="46" height="192" rx="8" fill="url(#barB)"/>
+            </g>
+            <g class="ladder-nodes" fill="#070b12" stroke="#5eead4" stroke-width="2">
+              <circle cx="81" cy="244" r="5"/>
+              <circle cx="151" cy="206" r="5" stroke="#7dd3fc"/>
+              <circle cx="221" cy="142" r="5" stroke="#bef264"/>
+              <circle cx="291" cy="80" r="5" stroke="#a3e635"/>
+            </g>
+            <path d="M81 244 C 130 232, 180 200, 221 142 S 275 96, 291 80" fill="none" stroke="url(#link)" stroke-width="2" stroke-dasharray="4 6" opacity=".8"/>
+            <g class="ladder-labels" fill="#8ea0b8" font-size="10" letter-spacing=".12em">
+              <text x="58" y="304">PROTO</text>
+              <text x="128" y="304">ALPHA</text>
+              <text x="198" y="304">PARTIAL</text>
+              <text x="268" y="304">PLAYABLE</text>
+            </g>
+            <g transform="translate(300 12)">
+              <rect x="0" y="0" width="96" height="34" rx="17" fill="rgba(94,234,212,.1)" stroke="rgba(94,234,212,.35)"/>
+              <circle cx="18" cy="17" r="4" fill="#5eead4"/>
+              <text x="30" y="21" fill="#d7fbf4" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">LIVE</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <div class="kpi" id="kpi" role="group" data-i18n-attr="aria-label:common.srStats">
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi.projects">추적 중인 프로젝트</span>
+            <span class="kpi-value" id="kpi-projects">—</span>
+            <span class="kpi-sub" id="kpi-games">—</span>
+          </div>
+          <div class="kpi-card accent">
+            <span class="kpi-label" data-i18n="kpi.playable">바로 플레이 가능</span>
+            <span class="kpi-value" id="kpi-playable">—</span>
+            <span class="kpi-sub" data-i18n="kpi.playable.sub">공식 코옵 + 완성된 모드</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi.active7">최근 7일 활동</span>
+            <span class="kpi-value" id="kpi-active7">—</span>
+            <span class="kpi-sub" data-i18n="kpi.active7.sub">GitHub 푸시 · 디렉터리 갱신</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi.active30">최근 30일 활동</span>
+            <span class="kpi-value" id="kpi-active30">—</span>
+            <span class="kpi-sub" id="kpi-active30-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi.updated">마지막 갱신</span>
+            <span class="kpi-value kpi-value-sm" id="kpi-updated">—</span>
+            <span class="kpi-sub" id="kpi-source">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pc-strip">
+      <div class="wrap pc-strip-inner">
+        <div class="pc-strip-copy">
+          <span class="pc-badge"><span class="dot"></span><span data-i18n="pc.badge">PC 유틸리티 · 출시 준비 중</span></span>
+          <h2 data-i18n="pc.title">일일이 모드 찾고 압축 풀기, 이제 그만.</h2>
+          <p data-i18n="pc.body">PC용 Co-op Hub는 내 스팀 라이브러리를 읽어 설치된 게임 중 바로 코옵이 되는 것만 골라 주고, 원클릭 설치와 자동 백업·복원까지 처리합니다.</p>
+        </div>
+        <div class="pc-strip-action">
+          <button class="btn btn-primary" type="button" data-open-pc data-i18n="pc.button">Co-op Hub PC 미리 보기</button>
+          <span class="pc-note" data-i18n="pc.note">웹 트래커는 무료로 계속 열려 있습니다.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="tracker" id="results">
+      <div class="wrap">
+        <p class="safety-strip" role="note">
+          <span class="safety-strip-icon" aria-hidden="true">!</span>
+          <span data-i18n="safety.strip">이 사이트는 실행 파일을 배포하지 않습니다. 모드는 항상 공식 배포처에서 받으세요.</span>
+          <a href="#safety" data-i18n="safety.more">안전 수칙 보기</a>
+        </p>
+        <div class="toolbar" id="toolbar">
+          <label class="search">
+            <span class="sr-only" data-i18n="toolbar.search">검색</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="search" type="search" autocomplete="off" data-i18n-placeholder="toolbar.search" placeholder="게임명 · 모드명 · 엔진으로 검색">
+            <button class="search-clear" id="search-clear" type="button" hidden aria-label="Clear">×</button>
+          </label>
+
+          <div class="selects">
+            <label class="select">
+              <span data-i18n="toolbar.engine">엔진</span>
+              <select id="filter-engine" autocomplete="off"></select>
+            </label>
+            <label class="select">
+              <span data-i18n="toolbar.os">오픈소스</span>
+              <select id="filter-os" autocomplete="off">
+                <option value="all" data-i18n="toolbar.os.all">전체</option>
+                <option value="yes" data-i18n="toolbar.os.yes">오픈소스</option>
+                <option value="partial" data-i18n="toolbar.os.partial">일부 공개</option>
+                <option value="no" data-i18n="toolbar.os.no">비공개</option>
+                <option value="unknown" data-i18n="toolbar.os.unknown">미확인</option>
+              </select>
+            </label>
+            <label class="select">
+              <span data-i18n="toolbar.sort">정렬</span>
+              <select id="sort" autocomplete="off">
+                <option value="score" data-i18n="toolbar.sort.score">점수 높은 순</option>
+                <option value="recent" data-i18n="toolbar.sort.recent">최근 활동 순</option>
+                <option value="name" data-i18n="toolbar.sort.name">이름 순</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="chips" id="bucket-chips" role="group" data-i18n-attr="aria-label:toolbar.bucket">
+          <button type="button" class="chip is-active" data-bucket="all" aria-pressed="true" data-i18n="bucket.all">전체</button>
+          <button type="button" class="chip" data-bucket="playable" aria-pressed="false" data-i18n="bucket.playable">완성 · 플레이가능</button>
+          <button type="button" class="chip" data-bucket="beta" aria-pressed="false" data-i18n="bucket.beta">베타 · 부분</button>
+          <button type="button" class="chip" data-bucket="early" aria-pressed="false" data-i18n="bucket.early">초기 · 알파</button>
+          <button type="button" class="chip" data-bucket="stalled" aria-pressed="false" data-i18n="bucket.stalled">중단 · 미지원</button>
+          <button type="button" class="chip chip-reset" id="reset-filters" hidden>
+            <span aria-hidden="true">↺</span> <span data-i18n="toolbar.reset">필터 초기화</span>
+          </button>
+        </div>
+
+        <div class="result-line">
+          <p id="result-count" class="result-count" aria-live="polite">—</p>
+          <p class="result-sort" id="result-sort-note"></p>
+        </div>
+
+        <div class="grid" id="grid"></div>
+
+        <div class="empty" id="empty" hidden>
+          <p class="empty-title" data-i18n="toolbar.empty.title">조건에 맞는 프로젝트가 없습니다</p>
+          <p class="empty-body" data-i18n="toolbar.empty.body">검색어를 줄이거나 필터를 초기화해 보세요.</p>
+          <button class="btn btn-ghost" type="button" id="empty-reset" data-i18n="toolbar.empty.reset">필터 초기화</button>
+        </div>
+
+        <div class="load-more">
+          <button class="btn btn-more" type="button" id="load-more" hidden></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="two-col" id="recent">
+      <div class="wrap two-col-inner">
+        <div class="panel feed">
+          <header class="panel-head">
+            <h2 data-i18n="recent.title">최근 변경 피드</h2>
+            <p data-i18n="recent.sub">디렉터리와 GitHub 저장소에서 감지한 변화입니다.</p>
+          </header>
+          <ol class="feed-list" id="feed-list"></ol>
+        </div>
+
+        <aside class="panel safety" id="safety">
+          <header class="panel-head">
+            <h2 data-i18n="safety.title">안전하게 이용하세요</h2>
+            <p data-i18n="safety.body">이 사이트는 프로젝트를 소개하고 공식 배포처로 연결할 뿐, 실행 파일을 직접 배포하지 않습니다.</p>
+          </header>
+          <ul class="safety-list">
+            <li data-i18n="safety.p1">모드는 항상 제작자의 공식 페이지에서 받으세요.</li>
+            <li data-i18n="safety.p2">출처가 불분명한 실행 파일은 받지 마세요.</li>
+            <li data-i18n="safety.p3">온라인 게임은 안티치트에 걸릴 수 있습니다.</li>
+            <li data-i18n="safety.p4">설치 전 게임 폴더를 백업하세요.</li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="method" id="method">
+      <div class="wrap method-inner">
+        <div class="method-left">
+          <header class="method-head">
+            <h2 data-i18n="method.title">점수는 이렇게 매깁니다</h2>
+            <p data-i18n="method.sub">0점은 “코옵 근거 없음”, 100점은 “지금 바로 친구와 시작 가능”입니다.</p>
+          </header>
+          <div class="weights">
+            <h3 data-i18n="method.weights">세부 가중치</h3>
+            <ul class="weight-list">
+              <li><span class="w-dot tone-playable"></span><span data-i18n="method.w.qa">QA 검증 30%</span></li>
+              <li><span class="w-dot tone-playable"></span><span data-i18n="method.w.scope">공유 범위 30%</span></li>
+              <li><span class="w-dot tone-beta"></span><span data-i18n="method.w.fresh">최근 활동 20%</span></li>
+              <li><span class="w-dot tone-early"></span><span data-i18n="method.w.open">오픈소스 10%</span></li>
+              <li><span class="w-dot tone-stalled"></span><span data-i18n="method.w.info">정보 충실도 10%</span></li>
+            </ul>
+            <p class="method-note" data-i18n="method.note">최근 활동은 디렉터리와 GitHub 푸시 중 더 최근 것을 씁니다.</p>
+          </div>
+        </div>
+        <div class="method-right">
+          <table class="band-table">
+            <thead>
+              <tr><th data-i18n="method.band">상태 구간</th><th data-i18n="method.range">점수</th></tr>
+            </thead>
+            <tbody id="band-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark small" aria-hidden="true">
+          <svg viewBox="0 0 40 40" role="presentation">
+            <path d="M19 6h9a13 13 0 0 1 0 26h-9" fill="none" stroke="#5eead4" stroke-width="2.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <strong>Co-op Hub</strong>
+      </div>
+      <p class="footer-disclaimer" data-i18n="footer.disclaimer">비공식 팬 사이트입니다.</p>
+      <div class="footer-meta">
+        <a href="https://github.com/cranebeaker/coop-anything" rel="noopener" target="_blank" data-i18n="footer.data">데이터: cranebeaker/coop-anything</a>
+        <span data-i18n="footer.built">정적 사이트 · GitHub Pages</span>
+        <button class="link-btn" type="button" data-open-pc data-i18n="footer.pc">PC용 Co-op Hub</button>
+        <a href="#top" data-i18n="footer.top">맨 위로</a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="detail-modal" class="modal detail-modal" aria-labelledby="detail-title">
+    <div class="modal-card" id="detail-card"></div>
+  </dialog>
+
+  <dialog id="pc-modal" class="modal pc-modal" aria-labelledby="pc-title">
+    <div class="modal-card">
+      <button class="modal-close" type="button" data-close-dialog data-i18n-attr="aria-label:modal.close">×</button>
+      <span class="pc-badge"><span class="dot"></span><span data-i18n="pc.badge">PC 유틸리티 · 출시 준비 중</span></span>
+      <h2 id="pc-title" data-i18n="pc.title">일일이 모드 찾고 압축 풀기, 이제 그만.</h2>
+      <p class="pc-modal-body" data-i18n="pc.body">PC용 Co-op Hub는 내 스팀 라이브러리를 읽어 설치된 게임 중 바로 코옵이 되는 것만 골라 주고, 원클릭 설치와 자동 백업·복원까지 처리합니다.</p>
+      <ul class="pc-features">
+        <li><strong>01</strong><span data-i18n="modal.installStep1">스팀 라이브러리에서 게임 자동 감지</span></li>
+        <li><strong>02</strong><span data-i18n="modal.installStep2">모드 다운로드 + 원본 자동 백업</span></li>
+        <li><strong>03</strong><span data-i18n="modal.installStep3">문제가 생기면 백업 복원 한 번</span></li>
+      </ul>
+      <p class="pc-release" data-i18n="pc.release">Steam · 직판 동시 출시 준비 중</p>
+      <div class="pc-modal-meta">
+        <span class="tag">Windows 10/11</span>
+        <span class="tag" data-i18n="pc.tag.steam">Steam 라이브러리 연동</span>
+        <span class="tag" data-i18n="pc.tag.langs">8개 언어</span>
+        <span class="tag" data-i18n="pc.tag.backup">원본 자동 백업</span>
+      </div>
+      <div class="pc-modal-actions">
+        <button class="btn btn-primary" type="button" data-close-dialog data-i18n="common.close">닫기</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="error-banner" id="error-banner" hidden>
+    <div>
+      <strong data-i18n="common.error.title">데이터를 불러오지 못했습니다</strong>
+      <p data-i18n="common.error.body">잠시 후 새로고침해 주세요.</p>
+    </div>
+    <button class="btn btn-ghost" type="button" id="retry-load" data-i18n="common.retry">다시 시도</button>
+  </div>
+
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/scoring.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

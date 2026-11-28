@@ -1,0 +1,399 @@
+"""Headless-browser acceptance tests for the static site.
+
+Serves ``coop-hub-web/`` on a free local port and drives it with Playwright in
+desktop (1440x900) and mobile (390x844) viewports. Every test also asserts the
+page produced no JavaScript errors, no failed requests and no horizontal
+overflow, and the two tests marked ``preview`` write the deliverable
+screenshots into ``downloads/``.
+
+Run:  python -m pytest tests/test_site_e2e.py -q
+Skips itself when Playwright or its Chromium build is unavailable.
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import os
+import pathlib
+import socketserver
+import threading
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+WORKSPACE = ROOT.parent
+DOWNLOADS = WORKSPACE / "downloads"
+
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(WORKSPACE / ".pw-browsers"))
+_ld = os.environ.get("LD_LIBRARY_PATH", "")
+_libdirs = [
+    WORKSPACE / ".libs" / "usr" / "lib" / "x86_64-linux-gnu",
+    WORKSPACE / ".libs" / "usr" / "lib",
+]
+os.environ["LD_LIBRARY_PATH"] = ":".join([str(path) for path in _libdirs if path.exists()] + ([_ld] if _ld else []))
+
+sync_api = pytest.importorskip("playwright.sync_api")
+sync_playwright = sync_api.sync_playwright
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):  # keep pytest output readable
+        pass
+
+
+@pytest.fixture(scope="session")
+def site_url():
+    handler = functools.partial(QuietHandler, directory=str(ROOT))
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{port}/"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope="session")
+def browser():
+    with sync_playwright() as playwright:
+        try:
+            instance = playwright.chromium.launch()
+        except Exception as error:  # pragma: no cover - environment dependent
+            pytest.skip(f"Chromium is not available: {error}")
+        yield instance
+        instance.close()
+
+
+class PageSession:
+    """A page plus the diagnostics every layout test needs."""
+
+    def __init__(self, browser, url, viewport, mobile=False):
+        self.console_errors: list[str] = []
+        self.page_errors: list[str] = []
+        self.failed_requests: list[str] = []
+        context = browser.new_context(
+            viewport=viewport,
+            device_scale_factor=2 if mobile else 1,
+            is_mobile=mobile,
+            has_touch=mobile,
+            locale="ko-KR",
+        )
+        self.page = context.new_page()
+        self.page.on(
+            "console",
+            lambda message: self.console_errors.append(message.text) if message.type == "error" else None,
+        )
+        self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+        self.page.on("requestfailed", lambda request: self.failed_requests.append(request.url))
+        self.page.goto(url, wait_until="networkidle")
+        self.page.wait_for_selector(".card", timeout=15000)
+        self.page.wait_for_timeout(400)
+
+    def overflow(self) -> int:
+        return self.page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+
+    def assert_clean(self):
+        assert not self.page_errors, f"page errors: {self.page_errors}"
+        assert not self.console_errors, f"console errors: {self.console_errors}"
+        assert not self.failed_requests, f"failed requests: {self.failed_requests}"
+        assert self.overflow() <= 1, f"horizontal overflow: {self.overflow()}px"
+
+    def close(self):
+        self.page.context.close()
+
+
+@pytest.fixture
+def desktop(browser, site_url):
+    session = PageSession(browser, site_url, {"width": 1440, "height": 900})
+    yield session
+    session.close()
+
+
+@pytest.fixture
+def mobile(browser, site_url):
+    session = PageSession(browser, site_url, {"width": 390, "height": 844}, mobile=True)
+    yield session
+    session.close()
+
+
+# --------------------------------------------------------------------- desktop
+
+
+def test_desktop_initial_render(desktop):
+    page = desktop.page
+    assert page.locator(".card").count() > 0
+    assert page.locator(".card").count() <= 48
+    for node_id in ("kpi-projects", "kpi-playable", "kpi-active7", "kpi-active30"):
+        value = page.inner_text(f"#{node_id}").strip()
+        assert value.isdigit() and int(value) > 0, (node_id, value)
+    assert "프로젝트" in page.inner_text("#result-count")
+    assert page.get_attribute("html", "lang") == "ko"
+    desktop.assert_clean()
+
+
+def test_desktop_preview_screenshot(browser, site_url):
+    # The interaction tests use 1440x900; the preview is captured a little taller
+    # so one screenshot shows the hero, the KPI bar and the first row of cards.
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    session = PageSession(browser, site_url, {"width": 1440, "height": 1600})
+    try:
+        target = DOWNLOADS / "coophub-web-preview-desktop.png"
+        session.page.screenshot(path=str(target))
+        session.assert_clean()
+        assert target.exists() and target.stat().st_size > 60_000
+    finally:
+        session.close()
+
+
+def test_desktop_search_and_filters(desktop):
+    page = desktop.page
+    total = page.locator(".card").count()
+
+    page.fill("#search", "halo")
+    page.wait_for_timeout(350)
+    assert page.locator(".card").count() < total
+    assert "1" in page.inner_text("#result-count")
+
+    page.fill("#search", "zzzz-no-such-game")
+    page.wait_for_timeout(350)
+    assert page.is_visible("#empty")
+    page.click("#empty-reset")
+    page.wait_for_timeout(350)
+    assert not page.is_visible("#empty")
+    assert page.locator(".card").count() == total
+
+    page.click(".chip[data-bucket='beta']")
+    page.wait_for_timeout(300)
+    assert page.get_attribute(".chip[data-bucket='beta']", "aria-pressed") == "true"
+    badges = page.locator(".card .badge.tone-beta")
+    assert badges.count() == page.locator(".card").count()
+    assert "부분" in page.inner_text("#result-count") or "80" in page.inner_text("#result-count")
+
+    page.click(".chip[data-bucket='all']")
+    page.wait_for_timeout(300)
+
+    page.select_option("#filter-os", "yes")
+    page.wait_for_timeout(300)
+    cards = page.locator(".card").count()
+    assert cards > 0
+    assert page.locator(".card .badge", has_text="오픈소스").count() == cards
+
+    page.select_option("#filter-os", "all")
+    page.wait_for_timeout(200)
+
+    options = page.locator("#filter-engine option")
+    assert options.count() > 3
+    engine_value = options.nth(1).get_attribute("value")
+    page.select_option("#filter-engine", engine_value)
+    page.wait_for_timeout(300)
+    assert page.locator(".card").count() > 0
+
+    page.select_option("#filter-engine", "all")
+    page.wait_for_timeout(200)
+    page.select_option("#sort", "name")
+    page.wait_for_timeout(300)
+    names = page.locator(".card .card-game").all_inner_texts()
+    assert names[:10] == sorted(names[:10], key=str.casefold)
+    page.select_option("#sort", "score")
+    desktop.assert_clean()
+
+
+def test_desktop_load_more(desktop):
+    page = desktop.page
+    first = page.locator(".card").count()
+    assert first == 48
+    remaining = page.inner_text("#load-more")
+    assert "남" in remaining
+    page.click("#load-more")
+    page.wait_for_timeout(300)
+    assert page.locator(".card").count() > first
+
+
+def test_desktop_detail_modal(desktop):
+    page = desktop.page
+    card = page.locator(".card").first
+    game = card.locator(".card-game").inner_text()
+    card.click()
+    page.wait_for_selector("#detail-modal[open]")
+    assert page.evaluate("document.getElementById('detail-modal').open") is True
+    assert page.get_attribute("#detail-modal", "aria-labelledby") == "detail-title"
+    assert game in page.inner_text("#detail-title")
+    assert page.locator(".scope-grid .scope-item").count() == 5
+    assert page.locator(".quality-row").count() == 5
+    assert page.locator(".install-box").count() == 1
+    assert page.locator(".link-list a").count() >= 1
+
+    page.click("#detail-modal [data-close-dialog]")
+    page.wait_for_timeout(250)
+    assert not page.evaluate("document.getElementById('detail-modal').open")
+
+    page.locator(".card").nth(1).click()
+    page.wait_for_selector("#detail-modal[open]")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+    assert not page.evaluate("document.getElementById('detail-modal').open")
+
+    # Backdrop click also closes.
+    page.locator(".card").nth(2).click()
+    page.wait_for_selector("#detail-modal[open]")
+    page.mouse.click(6, 450)
+    page.wait_for_timeout(250)
+    assert not page.evaluate("document.getElementById('detail-modal').open")
+    desktop.assert_clean()
+
+
+def test_desktop_pc_cta_modal(desktop):
+    page = desktop.page
+    page.click(".hero-actions [data-open-pc]")
+    page.wait_for_selector("#pc-modal[open]")
+    assert page.locator("#pc-modal .pc-features li").count() == 3
+    assert "Co-op Hub" in page.inner_text("#pc-modal")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    assert not page.evaluate("document.getElementById('pc-modal').open")
+
+    page.click(".pc-strip-action [data-open-pc]")
+    page.wait_for_selector("#pc-modal[open]")
+    page.click("#pc-modal [data-close-dialog]")
+    page.wait_for_timeout(200)
+    assert not page.evaluate("document.getElementById('pc-modal').open")
+    desktop.assert_clean()
+
+
+def test_desktop_language_toggle(desktop):
+    page = desktop.page
+    korean_total = page.inner_text("#result-count")
+    page.click("#lang-toggle")
+    page.wait_for_timeout(400)
+    assert page.get_attribute("html", "lang") == "en"
+    assert "projects" in page.inner_text("#result-count").lower()
+    assert page.inner_text("#bucket-chips .chip[data-bucket='playable']") == "Playable"
+    assert page.inner_text("#lang-toggle") == "한국어"
+    english_total = page.inner_text("#result-count")
+    assert "projects" in english_total.lower()
+    assert korean_total != english_total
+
+    page.click("#lang-toggle")
+    page.wait_for_timeout(400)
+    assert page.get_attribute("html", "lang") == "ko"
+    assert "프로젝트" in page.inner_text("#result-count")
+
+    # The choice survives a reload.
+    page.click("#lang-toggle")
+    page.wait_for_timeout(300)
+    page.reload(wait_until="networkidle")
+    page.wait_for_selector(".card")
+    assert page.get_attribute("html", "lang") == "en"
+    page.click("#lang-toggle")
+    page.wait_for_timeout(300)
+    assert page.get_attribute("html", "lang") == "ko"
+    desktop.assert_clean()
+
+
+def test_desktop_sections_and_method(desktop):
+    page = desktop.page
+    assert page.locator("#band-rows tr").count() == 8
+    assert page.locator("#feed-list .feed-item").count() >= 4
+    assert page.locator(".safety-list li").count() == 4
+    assert page.locator(".kpi-card").count() == 5
+    # In-page anchors actually reach their sections.
+    page.click(".nav a[href='#method']")
+    page.wait_for_function(
+        "document.getElementById('method').getBoundingClientRect().top < 420", timeout=12000
+    )
+    box = page.locator("#method").bounding_box()
+    assert box, "method section has no layout box"
+    # The section top sits just under the sticky header after the jump.
+    assert -60 <= box["y"] <= 460, box["y"]
+    desktop.assert_clean()
+
+
+def test_desktop_jump_to_playable(desktop):
+    page = desktop.page
+    page.click("[data-jump-playable]")
+    page.wait_for_timeout(600)
+    assert page.get_attribute(".chip[data-bucket='playable']", "aria-pressed") == "true"
+    assert page.locator(".card .badge.tone-playable").count() == page.locator(".card").count()
+    desktop.assert_clean()
+
+
+# ---------------------------------------------------------------------- mobile
+
+
+def test_mobile_layout(browser, site_url):
+    session = PageSession(browser, site_url, {"width": 390, "height": 844}, mobile=True)
+    try:
+        page = session.page
+        assert page.locator(".card").count() > 0
+        session.assert_clean()
+        wide = page.evaluate(
+            """() => Array.from(document.querySelectorAll('body *'))
+              .filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.right > window.innerWidth + 1 &&
+                  !el.closest('.chips') && !el.closest('.hero-bg') &&
+                  getComputedStyle(el).position !== 'fixed';
+              }).map(el => el.className || el.tagName).slice(0, 6)"""
+        )
+        assert wide == [], f"elements past the viewport: {wide}"
+    finally:
+        session.close()
+
+
+def test_mobile_preview_screenshot(browser, site_url):
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    session = PageSession(browser, site_url, {"width": 390, "height": 1200}, mobile=True)
+    try:
+        target = DOWNLOADS / "coophub-web-preview-mobile.png"
+        session.page.screenshot(path=str(target))
+        session.assert_clean()
+        assert target.exists() and target.stat().st_size > 40_000
+    finally:
+        session.close()
+
+
+def test_mobile_interactions(mobile):
+    page = mobile.page
+    page.locator(".card").first.click()
+    page.wait_for_selector("#detail-modal[open]")
+    assert mobile.overflow() <= 1
+    assert page.locator(".scope-grid .scope-item").count() == 5
+    page.click("#detail-modal [data-close-dialog]")
+    page.wait_for_timeout(250)
+    assert not page.evaluate("document.getElementById('detail-modal').open")
+
+    page.fill("#search", "halo")
+    page.wait_for_timeout(350)
+    assert page.locator(".card").count() >= 1
+    page.click("#search-clear")
+    page.wait_for_timeout(300)
+    assert page.locator(".card").count() > 1
+
+    page.click(".chip[data-bucket='early']")
+    page.wait_for_timeout(300)
+    assert page.locator(".card").count() > 0
+
+    page.click("#lang-toggle")
+    page.wait_for_timeout(400)
+    assert page.get_attribute("html", "lang") == "en"
+    page.click("#lang-toggle")
+    page.wait_for_timeout(300)
+    mobile.assert_clean()
+
+
+# ----------------------------------------------------------------- sanity data
+
+
+def test_data_files_are_consistent():
+    data = ROOT / "data"
+    directory = json.loads((data / "directory.json").read_text(encoding="utf-8"))
+    meta = json.loads((data / "meta.json").read_text(encoding="utf-8"))
+    assert len(directory["entries"]) == meta["totals"]["projects"]
+    assert len(directory["entries"]) >= 500
+    assert all(0 <= entry["score"] <= 100 for entry in directory["entries"])
+    assert all(entry["bucket"] in ("playable", "beta", "early", "stalled") for entry in directory["entries"])
+    assert directory["entries"][0]["score"] >= directory["entries"][-1]["score"]
+    assert meta["totals"]["active_7d"] <= meta["totals"]["active_30d"] <= meta["totals"]["active_90d"]
