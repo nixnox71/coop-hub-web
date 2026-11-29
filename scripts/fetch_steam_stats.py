@@ -139,6 +139,15 @@ def search_term(game: str) -> str:
     return text.strip()
 
 
+def _with_stats(cache: dict) -> int:
+    """Games that actually carry a Steam AppID and fresh numbers."""
+    return sum(
+        1
+        for record in (cache.get("games") or {}).values()
+        if record.get("appid") and not record.get("failed")
+    )
+
+
 def _age_hours(record: dict, now: dt.datetime) -> float:
     stamp = str((record or {}).get("checked_at") or "")
     if not stamp:
@@ -543,11 +552,11 @@ def refresh(
 
     if dry_run:
         log(f"dry-run: {len(due)} of {len(rows)} games are due")
-        summary["with_stats"] = len(cache["games"])
+        summary["with_stats"] = _with_stats(cache)
         return summary
     if not due:
         log(f"nothing due: all {len(rows)} games were refreshed within {max_age_hours:g}h")
-        summary["with_stats"] = len(cache["games"])
+        summary["with_stats"] = _with_stats(cache)
         return summary
 
     log(f"fetching {len(due)} of {len(rows)} games (concurrency {concurrency})")
@@ -590,7 +599,7 @@ def refresh(
     cache["meta"] = {
         "last_run": at,
         "games": len(rows),
-        "with_stats": sum(1 for record in cache["games"].values() if record.get("appid") and not record.get("failed")),
+        "with_stats": _with_stats(cache),
     }
     summary["with_stats"] = cache["meta"]["with_stats"]
     summary["requests"] = client.requests
