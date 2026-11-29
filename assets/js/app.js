@@ -623,9 +623,7 @@
         t("steam.reviews"),
         steam.reviews
           ? esc(fmtNumber(steam.reviews)) +
-            (steam.positive_pct !== null && steam.positive_pct !== undefined
-              ? " · " + esc(t("steam.positive", { pct: steam.positive_pct }))
-              : "")
+            (steam.positive_pct ? " · " + esc(t("steam.positive", { pct: steam.positive_pct })) : "")
           : t("card.noSteamData")
       ],
       [

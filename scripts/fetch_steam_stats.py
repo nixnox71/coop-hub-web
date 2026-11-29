@@ -358,6 +358,12 @@ def fetch_game(
         record["blocked"] = True
         record["error"] = "not sold on Steam"
         return record
+    if not appid and previous and previous.get("appid"):
+        # The search mapping rarely changes; reuse it so a refresh costs one
+        # request per game instead of two.
+        appid = int(previous["appid"])
+        match_quality = previous.get("match") or "previous"
+        matched_name = str(previous.get("matched_name") or "")
     if not appid:
         items = client.search(search_term(game))
         item, match_quality = steam_stats.pick_match(game, items)
@@ -421,7 +427,7 @@ def fetch_game(
     # Positive ratio and the coarse ownership bucket still come from SteamSpy:
     # the store card carries the total only. Fetched when it is missing and the
     # review total looks small enough to matter for the estimate clamp.
-    if spy is None and 0 < int(record.get("reviews") or 0) < 400_000:
+    if spy is None and int(record.get("reviews") or 0):
         spy = client.steamspy(appid)
 
     if spy:
@@ -439,8 +445,11 @@ def fetch_game(
 
     total = int(record.get("reviews") or 0)
     positive = int(record.get("positive") or 0)
-    if total > 0:
+    if total > 0 and positive > 0:
         record["positive_pct"] = int(round(positive / total * 100))
+    else:
+        # The store card gives the total only; "0% positive" would be a claim.
+        record["positive_pct"] = None
     price = record.get("price_usd")
     # Only Steam's own app card can say "this is free to play". A missing or
     # zero price also happens for delisted and region-locked apps, and calling
