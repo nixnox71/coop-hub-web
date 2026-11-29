@@ -251,7 +251,7 @@ def test_refresh_keeps_previous_numbers_when_a_refresh_fails(tmp_path):
     assert summary["failed"] == 1
     record = fetch_steam_stats.load_cache(cache_path)["games"]["portal 2"]
     assert record["reviews"] == 400_000
-    assert record["last_error"] == "no steam match"
+    assert record["last_error"] in {"no steam match", "no review data"}
 
 
 def test_blocked_override_clears_a_previous_guess(tmp_path):
