@@ -148,6 +148,24 @@ def test_desktop_preview_screenshot(browser, site_url):
         session.close()
 
 
+def test_desktop_v11_preview_screenshot(browser, site_url):
+    """v1.1 preview: the tracker scrolled into view with Steam badges visible."""
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    session = PageSession(browser, site_url, {"width": 1440, "height": 1300})
+    try:
+        page = session.page
+        page.select_option("#sort", "sales")
+        page.wait_for_timeout(400)
+        page.locator("#results").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        target = DOWNLOADS / "coophub-web-v11-desktop.png"
+        page.screenshot(path=str(target))
+        session.assert_clean()
+        assert target.exists() and target.stat().st_size > 50_000
+    finally:
+        session.close()
+
+
 def test_desktop_search_and_filters(desktop):
     page = desktop.page
     total = page.locator(".card").count()
@@ -355,6 +373,21 @@ def test_mobile_preview_screenshot(browser, site_url):
         session.close()
 
 
+def test_mobile_v11_preview_screenshot(browser, site_url):
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    session = PageSession(browser, site_url, {"width": 390, "height": 1000}, mobile=True)
+    try:
+        page = session.page
+        page.locator("#results").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        target = DOWNLOADS / "coophub-web-v11-mobile.png"
+        page.screenshot(path=str(target))
+        session.assert_clean()
+        assert target.exists() and target.stat().st_size > 30_000
+    finally:
+        session.close()
+
+
 def test_mobile_interactions(mobile):
     page = mobile.page
     page.locator(".card").first.click()
@@ -385,6 +418,128 @@ def test_mobile_interactions(mobile):
 
 
 # ----------------------------------------------------------------- sanity data
+
+
+def _numbers(page, attr):
+    return page.eval_on_selector_all(
+        ".card .card-steam", "(els, attr) => els.map(el => Number(el.dataset[attr] || 0))", attr
+    )
+
+
+def test_desktop_steam_badges_present(desktop):
+    page = desktop.page
+    assert page.locator(".card-steam").count() > 0
+    pills = page.locator(".card-steam .steam-pill")
+    assert pills.count() > 0
+    first = pills.first.inner_text()
+    assert "📦" in first or "💬" in first or "스팀 정보 없음" in first
+    # The estimate is labelled as an estimate, in one line, above the list.
+    note = page.inner_text("#estimate-note")
+    assert "리뷰" in note and "추정" in note
+
+
+@pytest.mark.parametrize("mode,attr", [("sales", "est"), ("reviews", "reviews")])
+def test_desktop_sort_by_steam_numbers(desktop, mode, attr):
+    page = desktop.page
+    page.select_option("#sort", mode)
+    page.wait_for_timeout(400)
+    values = [value for value in _numbers(page, attr) if value > 0]
+    assert len(values) >= 10, values
+
+    # Each game appears once before any game's second project, and those first
+    # appearances are in strict descending order.
+    games = page.locator(".card .card-game").all_inner_texts()
+    values_all = _numbers(page, attr)
+    first_seen = {}
+    for index, game in enumerate(games):
+        first_seen.setdefault(game, values_all[index])
+    assert len(first_seen) >= min(len(games) - 2, 20), (len(first_seen), len(games))
+    order = [value for value in first_seen.values() if value > 0]
+    assert order == sorted(order, reverse=True), order[:12]
+
+    # A game without Steam data never jumps above one that has it.
+    with_data = _numbers(page, attr)
+    first_zero = next((i for i, value in enumerate(with_data) if value == 0), None)
+    if first_zero is not None:
+        assert all(value == 0 for value in with_data[first_zero:])
+    page.select_option("#sort", "score")
+    desktop.assert_clean()
+
+
+def test_desktop_untapped_preset(desktop):
+    page = desktop.page
+    page.click("#preset-untapped")
+    page.wait_for_timeout(400)
+    assert page.get_attribute("#preset-untapped", "aria-pressed") == "true"
+    assert page.input_value("#sort") == "sales"
+    assert page.get_attribute(".chip[data-bucket='stalled']", "aria-pressed") == "true"
+    cards = page.locator(".card")
+    assert cards.count() > 0
+    assert page.locator(".card .card-badges .badge:first-child.tone-stalled").count() == cards.count()
+    values = [value for value in _numbers(page, "est") if value > 0]
+    assert values and values[0] == max(values)
+    assert page.inner_text("#result-count").count("개") >= 1
+
+    # The shortcut yields to a normal sort choice and clears with the filters.
+    page.select_option("#sort", "name")
+    page.wait_for_timeout(300)
+    assert page.get_attribute("#preset-untapped", "aria-pressed") == "false"
+    page.click("#preset-untapped")
+    page.wait_for_timeout(300)
+    page.click("#reset-filters")
+    page.wait_for_timeout(300)
+    assert page.get_attribute("#preset-untapped", "aria-pressed") == "false"
+    assert page.input_value("#sort") == "score"
+    desktop.assert_clean()
+
+
+def test_desktop_detail_shows_steam_estimate(desktop):
+    page = desktop.page
+    page.select_option("#sort", "sales")
+    page.wait_for_timeout(400)
+    page.locator(".card").first.click()
+    page.wait_for_selector("#detail-modal[open]")
+    section = page.locator("#detail-modal .steam-section")
+    assert section.count() == 1
+    text = section.inner_text()
+    assert "추정 판매량" in text and "리뷰" in text
+    assert "store.steampowered.com/app/" in section.locator("a").first.get_attribute("href")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+    desktop.assert_clean()
+
+
+def test_desktop_steam_labels_switch_language(desktop):
+    page = desktop.page
+    page.click("#lang-toggle")
+    page.wait_for_timeout(500)
+    assert "Estimated sales" in page.inner_text("#estimate-note")
+    options = page.locator("#sort option").all_inner_texts()
+    assert "Most est. sales" in options and "Most reviewed" in options
+    assert "Big & empty" in page.inner_text("#preset-untapped")
+    page.select_option("#sort", "sales")
+    page.wait_for_timeout(400)
+    page.locator(".card").first.click()
+    page.wait_for_selector("#detail-modal[open]")
+    assert "steam sales & reviews" in page.inner_text("#detail-modal .steam-section").lower()
+    page.keyboard.press("Escape")
+    page.click("#lang-toggle")
+    page.wait_for_timeout(400)
+    desktop.assert_clean()
+
+
+def test_mobile_steam_pills_fit(mobile):
+    page = mobile.page
+    assert page.locator(".card-steam").count() > 0
+    assert mobile.overflow() <= 1
+    page.select_option("#sort", "sales")
+    page.wait_for_timeout(400)
+    widths = page.eval_on_selector_all(
+        ".card .card-steam .steam-pill",
+        "els => els.map(el => el.getBoundingClientRect().right)",
+    )
+    assert all(width <= page.evaluate("window.innerWidth") + 1 for width in widths)
+    mobile.assert_clean()
 
 
 def test_data_files_are_consistent():

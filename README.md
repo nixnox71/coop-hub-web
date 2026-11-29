@@ -4,7 +4,8 @@
 [`cranebeaker/coop-anything`](https://github.com/cranebeaker/coop-anything) 디렉터리의 **369개 게임 · 587개 프로젝트**를 0~100점 코옵 준비도로 채점해 보여 주고, PC용 **Co-op Hub** 유틸리티로 자연스럽게 유입시킵니다.
 
 - **서버비 0원** — GitHub Pages에 그대로 올리는 정적 사이트 (DB·API·백엔드 없음)
-- **6시간마다 자동 갱신** — GitHub Actions 스카우트가 디렉터리 + 저장소 스타/최근 커밋을 갱신
+- **6시간마다 자동 갱신** — GitHub Actions 스카우트가 디렉터리 + 저장소 스타/최근 커밋 + 스팀 리뷰 수를 갱신
+- **스팀 판매량 추정** — 게임별 스팀 리뷰 수로 추정 판매량(Boxleiter)을 계산해 배지로 보여 주고, 판매량·리뷰 순 정렬 지원
 - **한/영 전환** — 기본 한국어, 우측 상단 버튼으로 English (선택은 브라우저에 저장)
 - **공식 링크만 연결** — 실행 파일은 절대 직접 배포하지 않습니다
 
@@ -25,13 +26,17 @@ coop-hub-web/
 │  └─ img/favicon.svg
 ├─ data/
 │  ├─ directory.source.json       # 업스트림 원본 그대로 (cranebeaker/coop-anything)
-│  ├─ directory.json              # 웹용 가공본 (점수·활동일 포함) ← 사이트가 읽는 파일
+│  ├─ directory.json              # 웹용 가공본 (점수·활동일·스팀 추정치 포함) ← 사이트가 읽는 파일
 │  ├─ meta.json                   # KPI·분포·최근 활동 피드
 │  ├─ changelog.json              # 스카우트가 남기는 변경 이력
-│  └─ github-cache.json           # 저장소 스타/마지막 커밋 캐시 (스카우트 산출물)
+│  ├─ github-cache.json           # 저장소 스타/마지막 커밋 캐시 (스카우트 산출물)
+│  └─ steam-cache.json            # 게임별 스팀 AppID·리뷰 수·가격 캐시 (스카우트 산출물)
 ├─ scripts/
 │  ├─ build_data.py               # 원본 → directory.json + meta.json
-│  ├─ scout.py                    # 디렉터리 동기화 + GitHub API 갱신 + 변경 기록
+│  ├─ scout.py                    # 디렉터리 동기화 + GitHub API + 스팀 리뷰 갱신 + 변경 기록
+│  ├─ fetch_steam_stats.py        # 스팀 AppID·리뷰·가격 수집 (스카우트가 6시간마다 호출)
+│  ├─ steam_stats.py              # 이름 매칭 + 추정 판매량 계산 (네트워크 없음)
+│  ├─ steam_overrides.json        # 검색으로 못 찾는 게임의 수동 AppID / 제외 목록
 │  ├─ scoring.py                  # 점수 규칙 (Python)
 │  └─ github_repos.py             # URL → owner/repo 추출
 ├─ tests/                         # pytest 단위 + Playwright 브라우저 테스트
@@ -56,7 +61,20 @@ python -m http.server 8000
 python scripts/build_data.py            # data/directory.source.json → directory.json, meta.json
 python scripts/scout.py --offline       # 캐시만 반영해 재빌드
 python scripts/scout.py --limit 50      # 실제 스카우트 (GITHUB_TOKEN 권장)
+
+python scripts/fetch_steam_stats.py     # 스팀 리뷰·가격이 오래된 게임만 갱신
+python scripts/fetch_steam_stats.py --missing-only --force   # 스팀 정보가 없는 게임만 채우기
+python scripts/fetch_steam_stats.py --only "Halo"            # 한 게임만 확인
+python scripts/fetch_steam_stats.py --dry-run                # 네트워크 없이 대상만 확인
 ```
+
+`fetch_steam_stats.py`는 게임마다
+
+1. 스팀 상점 검색 API로 **진짜 AppID**를 찾고(정확 일치 → 에디션 이름 제거 일치 → 접두 일치 순, 애매하면 매칭하지 않음),
+2. 스팀 공식 리뷰 API(`appreviews`)를 먼저 시도하고, 막히면 상점 앱 정보(`appdetails`의 `recommendations.total`), 그다음 SteamSpy가 공개하는 스팀 긍정/부정 리뷰 수를 씁니다,
+3. 실패하면 **직전 값을 그대로 둡니다**(`last_error`만 기록). 오래된 게임부터 `--max-age-hours`(기본 72시간)만큼씩 나눠 갱신하므로 6시간 스카우트가 조금씩 전체를 채웁니다.
+
+검색으로 잘못 잡히는 게임(예: `Skyrim` → 스페셜 에디션, 리마스터만 있는 작품, 스팀에 없는 콘솔 독점작)은 `scripts/steam_overrides.json`에서 AppID를 고정하거나 `0`으로 제외합니다.
 
 `scout.py`는
 
@@ -104,9 +122,11 @@ API 예절: `X-RateLimit-Remaining`을 보고 **여유분을 남긴 채** 중단
 
 - **KPI 바**: 추적 프로젝트/게임 수, 바로 플레이 가능 수, 최근 7일·30일 활동, 마지막 갱신
 - **검색**: 게임명·모드명·엔진·메모(공백으로 여러 단어 AND)
-- **필터**: 상태 4구간 · 엔진(상위 28개 + 기타) · 오픈소스 여부 · 정렬(점수/최근 활동/이름)
+- **필터**: 상태 4구간 · 엔진(상위 28개 + 기타) · 오픈소스 여부 · 정렬(점수/추정 판매량/리뷰/최근 활동/이름)
+- **스팀 배지**: 카드마다 `📦 ~추정 판매량`·`💬 리뷰 수`(리뷰 수 기반 추정치라는 안내는 목록 상단 한 줄 + 툴팁)
+- **판매량 큰 빈집**: 칩 한 번으로 `중단·미지원 × 추정 판매량 순` — “사람은 많은데 코옵이 아직 없는 게임”을 바로 확인
 - **카드**: 점수 링·바, 상태 배지, 엔진, 인원, 연결 방식, 최근 활동, GitHub 스타
-- **상세 모달**: 점수 구성 5개 바, 공유 범위 5항목, 프로젝트 정보, 원문 노트, 공식 링크·출처, "이 게임 원클릭 설치 (Co-op Hub PC)" 안내
+- **상세 모달**: 점수 구성 5개 바, 공유 범위 5항목, **스팀 판매·리뷰(추정) 구역**, 프로젝트 정보, 원문 노트, 공식 링크·출처, "이 게임 원클릭 설치 (Co-op Hub PC)" 안내
 - **PC CTA**: 히어로·배너·상세 모달에서 PC 유틸리티 소개 모달로 유입
 - **최근 변경 피드**: 스카우트가 감지한 스타 변화·새 커밋·상태 변경
 - **안전 안내**: 공식 링크만, 실행 파일 주의, 안티치트 주의, 백업 권장
@@ -115,19 +135,21 @@ API 예절: `X-RateLimit-Remaining`을 보고 **여유분을 남긴 채** 중단
 
 ```bash
 python -m pip install pytest pyyaml playwright
-python -m pytest tests -q                     # 76개 (단위 + 브라우저)
+python -m pytest tests -q                     # 104개 (단위 + 브라우저)
 python -m pytest tests/test_site_e2e.py -q    # 브라우저만
 ```
 
 - `test_scoring.py` — 점수 구간·가중치·날짜 파싱·집계
 - `test_build_data.py` — 빌드 산출물 형태, 문구 절단, 캐시 병합, 잘못된 원본 거부
+- `test_steam_stats.py` — 스팀 이름 매칭, 추정 판매량 공식(연도/가격/무료/SteamSpy 상한), 캐시 유지·차단 규칙, 빌드 결합
 - `test_scout.py` — 저장소 추출, YAML 파싱, 404/403/5xx 처리, 예산·선택 로직, 변경 이력
-- `test_site_e2e.py` — 로컬 서버 + Playwright로 **데스크톱 1440×900 / 모바일 390×844**에서 검색·필터·한영 전환·상세 모달·CTA 모달·더 보기, JS 콘솔 에러 0건·가로 넘침 0건 확인
+- `test_site_e2e.py` — 로컬 서버 + Playwright로 **데스크톱 1440×900 / 모바일 390×844**에서 검색·필터·한영 전환·상세 모달·CTA 모달·더 보기·**스팀 배지·판매량 정렬·빈집 칩**, JS 콘솔 에러 0건·가로 넘침 0건 확인
 
 Playwright 브라우저가 없으면 `python -m playwright install chromium` 후 실행합니다.
 
 ## 8. 데이터 출처와 주의
 
 - 데이터: [`4lwayz/portwatch-vi`](https://github.com/4lwayz/portwatch-vi)의 운영 방식을 참고해 제작했으며, 실제 카탈로그는 **cranebeaker/coop-anything**(MIT)에서 가져옵니다.
+- **스팀 판매량은 추정치입니다.** 스팀은 게임별 판매량을 공개하지 않으므로, 공개 리뷰 수에 출시 연도·가격·무료 여부로 보정한 배수(Boxleiter, 대략 32~90배)를 곱해 계산합니다. 실제 판매량과 다를 수 있고, 리뷰 자체가 없는 게임은 `스팀 정보 없음`으로 표시합니다.
 - 이 사이트는 비공식 팬 사이트로, 게임·상표·모드의 권리는 각 권리자에게 있습니다.
 - 실행 파일을 직접 배포·미러링하지 않으며, 항상 제작자의 공식 배포처로만 연결합니다.

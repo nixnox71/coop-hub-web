@@ -22,6 +22,7 @@
     openSource: "all",
     sort: "score",
     page: 1,
+    preset: "",
     filtered: [],
     currentId: "",
     lastFocus: null,
@@ -427,6 +428,49 @@
     }
   }
 
+  function steamRowHtml(entry) {
+    const steam = entry.steam;
+    if (!steam) return "";
+    const est = Score.estimateLabel(entry);
+    const reviews = Score.reviewsLabel(entry);
+    const pills = [];
+    if (est) {
+      pills.push(
+        '<span class="steam-pill" title="' +
+          esc(t("card.salesTip")) +
+          '" aria-label="' +
+          esc(t("card.sales") + " " + est) +
+          '"><span class="steam-ico" aria-hidden="true">📦</span>' +
+          esc(est) +
+          (steam.is_free ? '<span class="steam-free">F2P</span>' : "") +
+          "</span>"
+      );
+    }
+    if (reviews) {
+      pills.push(
+        '<span class="steam-pill" title="' +
+          esc(t("card.reviewsTip")) +
+          '" aria-label="' +
+          esc(t("card.reviews") + " " + reviews) +
+          '"><span class="steam-ico" aria-hidden="true">💬</span>' +
+          esc(reviews) +
+          "</span>"
+      );
+    }
+    if (!pills.length) {
+      pills.push('<span class="steam-pill is-empty">' + esc(t("card.noSteamData")) + "</span>");
+    }
+    return (
+      '<div class="card-steam" data-est="' +
+      Score.salesOf(entry) +
+      '" data-reviews="' +
+      Score.reviewsOf(entry) +
+      '">' +
+      pills.join("") +
+      "</div>"
+    );
+  }
+
   function cardHtml(entry) {
     const tone = Score.scoreTone(entry);
     const ring = Score.ringGeometry(entry.score, 26);
@@ -458,6 +502,7 @@
       '<p class="card-project">' +
       esc(entry.project) +
       "</p>" +
+      steamRowHtml(entry) +
       '<div class="card-scoreline">' +
       '<div class="ring" aria-hidden="true">' +
       '<svg viewBox="0 0 58 58">' +
@@ -556,6 +601,55 @@
     dom.detailCard.querySelector(".modal-card")?.scrollTo(0, 0);
     const close = dom.detailCard.querySelector("[data-close-dialog]");
     if (close) close.focus({ preventScroll: true });
+  }
+
+  function steamDetailHtml(entry) {
+    const steam = entry.steam;
+    if (!steam) return "";
+    const appUrl = "https://store.steampowered.com/app/" + steam.appid + "/";
+    const name = steam.name || entry.game;
+    const facts = [
+      [
+        t("steam.app"),
+        '<a href="' +
+          esc(appUrl) +
+          '" target="_blank" rel="noopener">' +
+          esc(name) +
+          " <span class=\"steam-appid\">#" +
+          esc(steam.appid) +
+          "</span></a>"
+      ],
+      [
+        t("steam.reviews"),
+        steam.reviews
+          ? esc(fmtNumber(steam.reviews)) +
+            (steam.positive_pct !== null && steam.positive_pct !== undefined
+              ? " · " + esc(t("steam.positive", { pct: steam.positive_pct }))
+              : "")
+          : t("card.noSteamData")
+      ],
+      [
+        t("steam.est"),
+        steam.est
+          ? esc(Score.estimateLabel(entry)) + " " + esc(t("steam.copies")) + " (" + esc(Score.estimateRange(entry)) + ")"
+          : t("card.noSteamData")
+      ],
+      [t("steam.price"), esc(Score.priceLabel(entry)) || t("card.unknown")]
+    ];
+    return (
+      '<section class="detail-section steam-section"><h3>' +
+      esc(t("steam.title")) +
+      "</h3><dl class=\"facts-grid\">" +
+      facts
+        .map(function (pair) {
+          return '<div class="fact"><dt>' + esc(pair[0]) + "</dt><dd>" + pair[1] + "</dd></div>";
+        })
+        .join("") +
+      '</dl><p class="detail-note">' +
+      esc(t("steam.note")) +
+      (steam.checked ? " · " + esc(t("steam.updated", { date: Score.formatDate(steam.checked) })) : "") +
+      "</p></section>"
+    );
   }
 
   function detailHtml(entry) {
@@ -670,6 +764,7 @@
         .join("") +
       "</div>" +
       "</section>" +
+      steamDetailHtml(entry) +
       '<section class="detail-section"><h3>' +
       esc(t("modal.scope")) +
       "</h3>" +
@@ -837,23 +932,42 @@
     dom.bucketChips.addEventListener("click", function (event) {
       const chip = event.target.closest(".chip[data-bucket]");
       if (!chip) return;
+      clearPreset();
       setBucket(chip.dataset.bucket);
     });
 
     dom.engine.addEventListener("change", function (event) {
       state.engine = event.target.value;
+      clearPreset();
       applyFilters({ resetPage: true });
     });
 
     dom.os.addEventListener("change", function (event) {
       state.openSource = event.target.value;
+      clearPreset();
       applyFilters({ resetPage: true });
     });
 
     dom.sort.addEventListener("change", function (event) {
       state.sort = event.target.value;
+      if (state.sort !== "sales") clearPreset();
       applyFilters({ resetPage: true });
     });
+
+    if (dom.presetChip) {
+      dom.presetChip.addEventListener("click", function () {
+        if (state.preset === "untapped") {
+          clearPreset();
+          resetFilters();
+          return;
+        }
+        state.sort = "sales";
+        if (dom.sort) dom.sort.value = "sales";
+        state.preset = "untapped";
+        dom.presetChip.setAttribute("aria-pressed", "true");
+        setBucket("stalled");
+      });
+    }
 
     [dom.reset, dom.emptyReset].forEach(function (button) {
       if (button) button.addEventListener("click", resetFilters);
@@ -915,10 +1029,18 @@
     applyFilters({ resetPage: true });
   }
 
+  function clearPreset() {
+    state.preset = "";
+    if (dom.presetChip) dom.presetChip.setAttribute("aria-pressed", "false");
+  }
+
   function resetFilters() {
     state.query = "";
     state.openSource = "all";
     state.engine = "all";
+    state.sort = "score";
+    clearPreset();
+    if (dom.sort) dom.sort.value = "score";
     dom.search.value = "";
     dom.searchClear.hidden = true;
     dom.os.value = "all";
@@ -956,6 +1078,7 @@
     dom.engine = document.getElementById("filter-engine");
     dom.os = document.getElementById("filter-os");
     dom.sort = document.getElementById("sort");
+    dom.presetChip = document.getElementById("preset-untapped");
     dom.reset = document.getElementById("reset-filters");
     dom.feed = document.getElementById("feed-list");
     dom.footerYear = document.getElementById("footer-year");

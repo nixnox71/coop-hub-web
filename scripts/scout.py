@@ -490,6 +490,9 @@ def run_scout(
     data_dir: Path = DATA,
     source_path: Path | None = None,
     today: dt.date | None = None,
+    steam_limit: int = 120,
+    steam_max_age_hours: float = 72.0,
+    steam_client=None,
     log: Callable[[str], None] = print,
 ) -> dict:
     """One scout pass. Returns a summary dict (also used by the tests)."""
@@ -613,12 +616,38 @@ def run_scout(
             build_data._write_json(cache_path, cache)
 
     if not dry_run:
+        # Steam review counts ride along with the same six-hourly run: a slice of
+        # the games is refreshed each time, and a Steam failure never stops the
+        # GitHub part - the previous cache stays in place.
+        # (Skipped whenever a test injects its own opener/client.)
+        if not offline and opener is None and steam_limit > 0:
+            try:
+                import fetch_steam_stats
+
+                steam_summary = fetch_steam_stats.refresh(
+                    limit=steam_limit,
+                    max_age_hours=steam_max_age_hours,
+                    concurrency=2,
+                    client=steam_client,
+                    data_dir=data_dir,
+                    source_path=source_path,
+                    cache_path=data_dir / "steam-cache.json",
+                    log=log,
+                )
+                summary["steam"] = {
+                    key: steam_summary.get(key)
+                    for key in ("games", "due", "fetched", "failed", "with_stats")
+                }
+            except Exception as error:  # noqa: BLE001 - a scout run must still finish
+                log(f"steam stats skipped ({error}); keeping the cached numbers")
+
         entries_out, meta = build_data.build(
             source_path,
             data_dir,
             cache_path=cache_path if cache_path.exists() else None,
             today=today,
             changelog_path=changelog_path,
+            steam_path=data_dir / "steam-cache.json",
         )
         if events:
             append_changelog(changelog_path, events, at)
@@ -645,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--offline", action="store_true", help="rebuild local data only")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--steam-limit", type=int, default=120, help="Steam games per run (0 = skip)")
+    parser.add_argument("--steam-max-age-hours", type=float, default=72.0)
     parser.add_argument("--json", action="store_true", help="print the summary as JSON")
     args = parser.parse_args(argv)
 
@@ -656,6 +687,8 @@ def main(argv: list[str] | None = None) -> int:
         token=token,
         offline=args.offline,
         dry_run=args.dry_run,
+        steam_limit=args.steam_limit,
+        steam_max_age_hours=args.steam_max_age_hours,
         log=(lambda message: None) if args.json else print,
     )
     if args.json:

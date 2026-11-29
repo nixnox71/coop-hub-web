@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import github_repos  # noqa: E402
 import scoring  # noqa: E402
+import steam_stats  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -92,7 +93,7 @@ def _repo_state(entry: dict, cache: dict) -> tuple[str, dict | None]:
     return slug, record
 
 
-def build_entry(entry: dict, cache: dict, today: dt.date) -> dict:
+def build_entry(entry: dict, cache: dict, today: dt.date, steam: dict | None = None) -> dict:
     """One web entry: identity, scoring, display fields, repository facts."""
     scored = scoring.score_entry(entry, today)
     activity = scoring.activity_info(entry, today)
@@ -153,7 +154,36 @@ def build_entry(entry: dict, cache: dict, today: dt.date) -> dict:
         "sources": _dedupe(entry.get("sources"), SOURCE_URL_LIMIT),
         "notes": notes,
         "repo": repo_info,
+        "steam": steam,
     }
+
+
+def steam_index(source_entries: list[dict], cache: dict) -> tuple[dict, dict]:
+    """Game-level Steam stats, plus the earliest year per game for the estimate.
+
+    The directory lists one row per project, so the same game appears several
+    times; Steam data is fetched once per game and must read the same on every
+    row of that game.
+    """
+    rows = cache.get("games") if isinstance(cache.get("games"), dict) else {}
+    years: dict[str, int] = {}
+    for entry in source_entries:
+        game = _text(entry.get("game"))
+        if not game:
+            continue
+        key = steam_stats.normalise_name(game)
+        try:
+            year = int(_text(entry.get("year"))[:4])
+        except ValueError:
+            continue
+        if 1950 <= year <= 2100 and (key not in years or year < years[key]):
+            years[key] = year
+    blocks: dict[str, dict] = {}
+    for key, record in rows.items():
+        block = steam_stats.compact_stats(record, years.get(key))
+        if block:
+            blocks[key] = block
+    return blocks, years
 
 
 def _top(counter: Counter, limit: int = 24) -> list[list]:
@@ -166,6 +196,14 @@ def build_meta(entries: list[dict], source: dict, today: dt.date, cache: dict) -
     openness = Counter(entry["open_source"] for entry in entries)
     kinds = Counter(entry["kind"] for entry in entries)
     verified = Counter(entry["qa"] for entry in entries)
+
+    steam_entries = [entry for entry in entries if entry.get("steam")]
+    steam_games: dict[str, dict] = {}
+    for entry in steam_entries:
+        steam_games.setdefault(steam_stats.normalise_name(entry["game"]), entry["steam"])
+    top_sales = sorted(
+        steam_games.values(), key=lambda block: (-(block.get("est") or 0), block.get("name") or "")
+    )[:12]
 
     recent = sorted(
         (entry for entry in entries if entry["activity"]["known"]),
@@ -248,6 +286,26 @@ def build_meta(entries: list[dict], source: dict, today: dt.date, cache: dict) -
             "last_run": _text((cache.get("meta") or {}).get("last_run")),
             "rate_limit_remaining": (cache.get("meta") or {}).get("rate_limit_remaining"),
         },
+        "steam": {
+            "games": len({entry["game"].strip().lower() for entry in entries}),
+            "games_with_stats": len(steam_games),
+            "projects_with_stats": len(steam_entries),
+            "reviews": sum(int(block.get("reviews") or 0) for block in steam_games.values()),
+            "est_copies": sum(int(block.get("est") or 0) for block in steam_games.values()),
+            "review_sources": dict(
+                Counter((block.get("review_source") or "unknown") for block in steam_games.values())
+            ),
+            "checked": max((block.get("checked") or "" for block in steam_games.values()), default=""),
+            "top": [
+                {
+                    "name": block.get("name"),
+                    "appid": block.get("appid"),
+                    "reviews": block.get("reviews"),
+                    "est": block.get("est"),
+                }
+                for block in top_sales
+            ],
+        },
     }
 
 
@@ -257,14 +315,25 @@ def build(
     cache_path: Path | None = None,
     today: dt.date | None = None,
     changelog_path: Path | None = None,
+    steam_path: Path | None = None,
 ) -> tuple[list[dict], dict]:
     today = today or dt.date.today()
     source = load_source(source_path)
     cache = _load_json(cache_path, {}) if cache_path else {}
     if not isinstance(cache, dict):
         cache = {}
+    steam_cache = _load_json(steam_path or DATA / "steam-cache.json", {})
+    if not isinstance(steam_cache, dict):
+        steam_cache = {}
+    steam_blocks, _years = steam_index(
+        [raw for raw in source["entries"] if isinstance(raw, dict)], steam_cache
+    )
 
-    entries = [build_entry(raw, cache, today) for raw in source["entries"] if isinstance(raw, dict)]
+    entries = [
+        build_entry(raw, cache, today, steam_blocks.get(steam_stats.normalise_name(raw.get("game"))))
+        for raw in source["entries"]
+        if isinstance(raw, dict)
+    ]
     entries.sort(key=lambda item: (-item["score"], item["game"].lower()))
     meta = build_meta(entries, source, today, cache)
 
@@ -319,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         cache_path=cache_path,
         today=today,
         changelog_path=Path(args.out) / "changelog.json",
+        steam_path=Path(args.out) / "steam-cache.json",
     )
     if not args.quiet:
         totals = meta["totals"]

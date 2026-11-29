@@ -810,6 +810,36 @@ p {
   border-style: dashed;
 }
 
+.chip-preset {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fcd77a;
+}
+
+.chip-preset:hover {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+}
+
+.chip-preset[aria-pressed="true"] {
+  color: #2a1a00;
+  background: linear-gradient(120deg, #fcd34d, #f59e0b);
+  border-color: transparent;
+}
+
+.steam-appid {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.steam-section .detail-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted-2);
+  line-height: 1.55;
+}
+
 .result-line {
   display: flex;
   align-items: baseline;
@@ -936,6 +966,70 @@ p {
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: -6px;
+}
+
+/* Steam review count + review-based sales estimate on each card */
+.card-steam {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.steam-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: rgba(125, 211, 252, 0.07);
+  color: #cfe8ff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  line-height: 1.5;
+  cursor: help;
+}
+
+.steam-pill .steam-ico {
+  font-size: 10.5px;
+  opacity: 0.9;
+}
+
+.steam-pill .steam-free {
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(163, 230, 53, 0.18);
+  color: #d9f99d;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
+.steam-pill.is-empty {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted-2);
+  font-weight: 500;
+  cursor: default;
+}
+
+.estimate-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+.estimate-note .estimate-icon {
+  font-size: 12px;
+  opacity: 0.9;
 }
 
 .card-scoreline {

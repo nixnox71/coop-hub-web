@@ -202,6 +202,8 @@
               <span data-i18n="toolbar.sort">정렬</span>
               <select id="sort" autocomplete="off">
                 <option value="score" data-i18n="toolbar.sort.score">점수 높은 순</option>
+                <option value="sales" data-i18n="toolbar.sort.sales">추정 판매량 많은 순</option>
+                <option value="reviews" data-i18n="toolbar.sort.reviews">리뷰 많은 순</option>
                 <option value="recent" data-i18n="toolbar.sort.recent">최근 활동 순</option>
                 <option value="name" data-i18n="toolbar.sort.name">이름 순</option>
               </select>
@@ -209,12 +211,20 @@
           </div>
         </div>
 
+        <p class="estimate-note" id="estimate-note">
+          <span class="estimate-icon" aria-hidden="true">📦</span>
+          <span data-i18n="toolbar.estimate">추정 판매량은 스팀 리뷰 수로 계산한 값입니다. 스팀은 실제 판매량을 공개하지 않습니다.</span>
+        </p>
+
         <div class="chips" id="bucket-chips" role="group" data-i18n-attr="aria-label:toolbar.bucket">
           <button type="button" class="chip is-active" data-bucket="all" aria-pressed="true" data-i18n="bucket.all">전체</button>
           <button type="button" class="chip" data-bucket="playable" aria-pressed="false" data-i18n="bucket.playable">완성 · 플레이가능</button>
           <button type="button" class="chip" data-bucket="beta" aria-pressed="false" data-i18n="bucket.beta">베타 · 부분</button>
           <button type="button" class="chip" data-bucket="early" aria-pressed="false" data-i18n="bucket.early">초기 · 알파</button>
           <button type="button" class="chip" data-bucket="stalled" aria-pressed="false" data-i18n="bucket.stalled">중단 · 미지원</button>
+          <button type="button" class="chip chip-preset" id="preset-untapped" aria-pressed="false" title="추정 판매량은 많은데 아직 코옵이 비어 있는 게임">
+            <span aria-hidden="true">🔥</span> <span data-i18n="toolbar.preset.untapped">판매량 큰 빈집</span>
+          </button>
           <button type="button" class="chip chip-reset" id="reset-filters" hidden>
             <span aria-hidden="true">↺</span> <span data-i18n="toolbar.reset">필터 초기화</span>
           </button>

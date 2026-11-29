@@ -224,12 +224,122 @@
     },
     name: function (a, b) {
       return a.game.localeCompare(b.game, i18n.getLang()) || a.project.localeCompare(b.project);
+    },
+    // Games without Steam data sink to the end rather than sorting as zero:
+    // "unknown" and "nobody bought it" are not the same claim.
+    sales: function (a, b) {
+      const va = salesOf(a) || -1;
+      const vb = salesOf(b) || -1;
+      if (va !== vb) return vb - va;
+      return (reviewsOf(b) || -1) - (reviewsOf(a) || -1) || b.score - a.score;
+    },
+    reviews: function (a, b) {
+      const va = reviewsOf(a) || -1;
+      const vb = reviewsOf(b) || -1;
+      if (va !== vb) return vb - va;
+      return b.score - a.score || a.game.localeCompare(b.game);
     }
   };
 
   function sortEntries(entries, mode) {
     const compare = COMPARATORS[mode] || COMPARATORS.score;
-    return entries.slice().sort(compare);
+    const sorted = entries.slice().sort(compare);
+    // A game has several projects; plain sorting would stack every one of them
+    // in a row ("Red Dead Redemption 2" five times). Round-robin the rows of
+    // each game so the top of the list shows distinct games - still in the
+    // chosen order - and a game's other projects follow in later passes.
+    if (mode === "sales" || mode === "reviews") return interleaveByGame(sorted);
+    return sorted;
+  }
+
+  function interleaveByGame(sorted) {
+    const groups = new Map();
+    sorted.forEach(function (entry) {
+      const key = entry.game || "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
+    });
+    const out = [];
+    let remaining = sorted.length;
+    while (remaining > 0) {
+      groups.forEach(function (list) {
+        if (list.length) {
+          out.push(list.shift());
+          remaining -= 1;
+        }
+      });
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------- steam estimates */
+
+  function steamOf(entry) {
+    return (entry && entry.steam) || null;
+  }
+
+  function salesOf(entry) {
+    const steam = steamOf(entry);
+    const value = steam ? Number(steam.est || 0) : 0;
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  function reviewsOf(entry) {
+    const steam = steamOf(entry);
+    const value = steam ? Number(steam.reviews || 0) : 0;
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  /** 12345 -> "1.2만" (ko) / "12.3K" (en): one readable unit, no long digits. */
+  function formatCount(value, lang) {
+    const number = Math.max(0, Math.round(Number(value) || 0));
+    const ko = (lang || i18n.getLang()) === "ko";
+    function trim(text) {
+      return text.replace(/\.0$/, "");
+    }
+    if (ko) {
+      if (number < 10000) return number.toLocaleString("ko-KR");
+      if (number < 100000000) {
+        const man = number / 10000;
+        return trim(man >= 100 ? man.toFixed(0) : man.toFixed(1)) + "만";
+      }
+      const eok = number / 100000000;
+      return trim(eok >= 100 ? eok.toFixed(0) : eok.toFixed(1)) + "억";
+    }
+    if (number < 1000) return String(number);
+    if (number < 10000) return number.toLocaleString("en-US");
+    if (number < 1000000) return trim((number / 1000).toFixed(number < 10000 ? 1 : 0)) + "K";
+    if (number < 1000000000) {
+      const million = number / 1000000;
+      return trim(million < 100 ? million.toFixed(1) : million.toFixed(0)) + "M";
+    }
+    return trim((number / 1000000000).toFixed(1)) + "B";
+  }
+
+  /** "~352만" / "~3.5M" - empty when the game has no Steam data at all. */
+  function estimateLabel(entry) {
+    const sales = salesOf(entry);
+    return sales > 0 ? "~" + formatCount(sales) : "";
+  }
+
+  function reviewsLabel(entry) {
+    const reviews = reviewsOf(entry);
+    return reviews > 0 ? formatCount(reviews) : "";
+  }
+
+  function estimateRange(entry) {
+    const steam = steamOf(entry);
+    if (!steam || !steam.est) return "";
+    return formatCount(steam.est_low || 0) + " ~ " + formatCount(steam.est_high || 0);
+  }
+
+  function priceLabel(entry) {
+    const steam = steamOf(entry);
+    if (!steam) return "";
+    if (steam.is_free) return t("steam.free");
+    const price = Number(steam.price_usd);
+    if (!Number.isFinite(price) || price <= 0) return "";
+    return "$" + price.toFixed(2);
   }
 
   function qualityRows(quality) {
@@ -307,6 +417,15 @@
     matchesQuery: matchesQuery,
     matchesFilters: matchesFilters,
     sortEntries: sortEntries,
+    interleaveByGame: interleaveByGame,
+    salesOf: salesOf,
+    reviewsOf: reviewsOf,
+    steamOf: steamOf,
+    formatCount: formatCount,
+    estimateLabel: estimateLabel,
+    reviewsLabel: reviewsLabel,
+    estimateRange: estimateRange,
+    priceLabel: priceLabel,
     qualityRows: qualityRows,
     ringGeometry: ringGeometry,
     bandRows: bandRows,
