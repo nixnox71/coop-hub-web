@@ -220,6 +220,17 @@ def http_get(url: str, opener: Callable | None = None, timeout: float = 30.0) ->
         raise FetchError(str(error)) from error
 
 
+def _normalise_value(value):
+    """YAML reads an unquoted ``2026-10-16`` as a date; keep every value JSON-shaped."""
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: _normalise_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_normalise_value(item) for item in value]
+    return value
+
+
 def parse_directory_yaml(raw: bytes) -> list[dict]:
     """Parse coop-anything's ``directory.yaml`` into the same row shape as the snapshot."""
     try:
@@ -240,7 +251,7 @@ def parse_directory_yaml(raw: bytes) -> list[dict]:
     for row in rows:
         if not isinstance(row, dict) or not row.get("game"):
             continue
-        entry = {str(key): value for key, value in row.items()}
+        entry = {str(key): _normalise_value(value) for key, value in row.items()}
         entry.setdefault("other_urls", [])
         entry.setdefault("sources", [])
         if not isinstance(entry.get("coop_scope"), dict):

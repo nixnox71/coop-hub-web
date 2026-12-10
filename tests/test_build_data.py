@@ -179,3 +179,13 @@ def test_scope_keys_are_complete(tmp_path, source_file):
     for entry in entries:
         assert set(entry["scope"]) == set(scoring.SCOPE_KEYS)
         assert all(value for value in entry["scope"].values())
+
+
+def test_write_json_serialises_dates_as_iso_strings(tmp_path):
+    # An unquoted YAML date reaches us as datetime.date; it must still be written.
+    path = tmp_path / "payload.json"
+    build_data._write_json(
+        path,
+        {"checked": dt.date(2026, 10, 16), "nested": [{"at": dt.datetime(2026, 10, 16, 3, 12)}]},
+    )
+    assert read(path) == {"checked": "2026-10-16", "nested": [{"at": "2026-10-16T03:12:00"}]}

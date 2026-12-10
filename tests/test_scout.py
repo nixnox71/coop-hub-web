@@ -435,3 +435,41 @@ def test_run_scout_stops_cleanly_when_rate_limited(tmp_path):
     assert summary["stopped"] == "rate-limit"
     assert summary["repos_checked"] == 0
     assert (tmp_path / "meta.json").exists()
+
+
+def test_parse_directory_yaml_keeps_unquoted_dates_as_strings():
+    # Upstream writes some `checked: 2026-10-16` unquoted, which YAML reads as a date.
+    raw = yaml.safe_dump(
+        {
+            "entries": [
+                {"game": "Date row", "project": "p", "checked": dt.date(2026, 10, 16)},
+                {"game": "Nested row", "project": "q", "coop_scope": {"story": dt.date(2026, 10, 18)}},
+            ]
+        }
+    )
+    entries = scout.parse_directory_yaml(raw.encode())
+    assert entries[0]["checked"] == "2026-10-16"
+    assert isinstance(entries[0]["checked"], str)
+    assert entries[1]["coop_scope"]["story"] == "2026-10-18"
+
+
+def test_sync_source_writes_a_snapshot_with_unquoted_dates(tmp_path):
+    source_path = tmp_path / "directory.source.json"
+    rows = []
+    for index in range(120):
+        rows.append(
+            {
+                "game": f"Game {index}",
+                "project": f"Project {index}",
+                "url": f"https://github.com/example/repo-{index}",
+                "status": "playable",
+                "checked": dt.date(2026, 10, 16),
+            }
+        )
+    body = yaml.safe_dump({"entries": rows}, allow_unicode=True).encode()
+    opener = fake_opener([(lambda url: "directory.yaml" in url, FakeResponse(200, {}, body))])
+
+    entries, _events, changed = scout.sync_source(source_path, opener=opener, at="2026-12-10T03:00:00")
+    assert changed is True
+    assert entries[0]["checked"] == "2026-10-16"
+    assert json.loads(source_path.read_text())["entries"][0]["checked"] == "2026-10-16"

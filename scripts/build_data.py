@@ -362,11 +362,24 @@ def build(
     return entries, meta
 
 
+def _json_default(value):
+    """JSON fallback for stray values YAML and APIs hand us (date, datetime, ...)."""
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    return str(value)
+
+
 def _write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
+        json.dump(
+            payload,
+            handle,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            default=_json_default,
+        )
         handle.write("\n")
     tmp.replace(path)
 
