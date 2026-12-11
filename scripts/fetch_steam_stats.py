@@ -29,6 +29,7 @@ import datetime as dt
 import json
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -55,7 +56,7 @@ USER_AGENT = "coophub-web-tracker/1.1 (+https://github.com/nixnox71/coop-hub-web
 
 
 def now_iso() -> str:
-    return dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds")
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 class FetchError(RuntimeError):
@@ -181,6 +182,7 @@ class SteamClient:
         self.max_retries = max_retries
         self.pause = pause
         self.requests = 0
+        self._lock = threading.Lock()
 
     def _raw(self, url: str) -> tuple[int, str, bytes]:
         request = urllib.request.Request(
@@ -208,7 +210,8 @@ class SteamClient:
         attempt = 0
         while True:
             attempt += 1
-            self.requests += 1
+            with self._lock:
+                self.requests += 1
             try:
                 status, content_type, body = self._raw(url)
             except FetchError:
@@ -302,7 +305,8 @@ class SteamClient:
         price = data.get("price_overview") or {}
         return {
             "name": data.get("name"),
-            "is_free": bool(data.get("is_free")),            "type": data.get("type"),
+            "is_free": bool(data.get("is_free")),
+            "type": data.get("type"),
             "release": (data.get("release_date") or {}).get("date", ""),
             "price": _cents(price.get("final")),
             "initial": _cents(price.get("initial")),
@@ -394,8 +398,11 @@ def fetch_game(
     record["match"] = match_quality or "search"
     record["matched_name"] = matched_name
 
+    details = None
+    details_fetched = False
     if verify_fuzzy and match_quality == "fuzzy":
         details = client.appdetails(appid)
+        details_fetched = True
         if details and steam_stats.normalise_name(details.get("name")) != steam_stats.normalise_name(game):
             base_ok = steam_stats.base_name(details.get("name")) == steam_stats.base_name(game)
             if not base_ok:
@@ -406,7 +413,8 @@ def fetch_game(
     # Steam's own store card first: one call gives the review total, the price,
     # the free-to-play flag and the canonical name. The review endpoint and
     # SteamSpy are the fallbacks.
-    details = client.appdetails(appid)
+    if not details_fetched:
+        details = client.appdetails(appid)
     spy = None if details and details.get("reviews") else client.steamspy(appid)
     if details and details.get("reviews"):
         record["reviews"] = details["reviews"]
@@ -455,7 +463,7 @@ def fetch_game(
     total = int(record.get("reviews") or 0)
     positive = int(record.get("positive") or 0)
     if total > 0 and positive > 0:
-        record["positive_pct"] = int(round(positive / total * 100))
+        record["positive_pct"] = max(0, min(100, int(round(positive / total * 100))))
     else:
         # The store card gives the total only; "0% positive" would be a claim.
         record["positive_pct"] = None
@@ -536,12 +544,14 @@ def refresh(
     due: list[dict] = []
     for key, row in rows.items():
         record = cache["games"].get(key)
-        if record and record.get("blocked"):
+        override_appid = overrides.get(key)
+        unblocked = bool(record and record.get("blocked") and override_appid and override_appid > 0)
+        if record and record.get("blocked") and not unblocked:
             # "Not sold on Steam" is a human decision, not a stale fact.
             continue
         if missing_only and record and not record.get("failed") and record.get("appid"):
             continue
-        if force or only or _age_hours(record or {}, now) >= max_age_hours:
+        if force or only or unblocked or _age_hours(record or {}, now) >= max_age_hours:
             due.append(row)
     due.sort(key=lambda row: _age_hours(cache["games"].get(row["key"]) or {}, now), reverse=True)
     if only:
@@ -561,12 +571,18 @@ def refresh(
 
     log(f"fetching {len(due)} of {len(rows)} games (concurrency {concurrency})")
 
-    def work(row: dict) -> tuple[str, dict]:
-        previous = cache["games"].get(row["key"])
+    stop_event = threading.Event()
+    previous_snapshot = dict(cache["games"])
+
+    def work(row: dict) -> tuple[str, dict | None]:
+        if stop_event.is_set():
+            return row["key"], None
+        previous = previous_snapshot.get(row["key"])
         try:
             fresh = fetch_game(client, row, previous, overrides, verify_fuzzy)
-        except RateLimited as error:
-            raise error
+        except RateLimited:
+            stop_event.set()
+            raise
         except FetchError as error:
             fresh = {"game": row["game"], "key": row["key"], "failed": True, "error": str(error)}
         return row["key"], fresh
@@ -574,24 +590,34 @@ def refresh(
     try:
         with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
             futures = [pool.submit(work, row) for row in due]
-            for future in as_completed(futures):
-                key, fresh = future.result()
-                previous = cache["games"].get(key)
-                if fresh.get("failed"):
-                    summary["failed"] += 1
-                    # A manual "not sold on Steam" beats any earlier guess.
-                    cache["games"][key] = fresh if fresh.get("blocked") else _merge_failure(previous, fresh, at)
-                    log(f"  ! {fresh.get('game')}: {fresh.get('error')}")
-                else:
-                    cache["games"][key] = fresh
-                    summary["fetched"] += 1
-                    if summary["fetched"] % 25 == 0:
-                        # A killed run must not lose what it already collected.
-                        save_cache(cache, cache_path)
-                    log(
-                        f"  + {fresh['game']} -> {fresh.get('matched_name') or fresh.get('appid')}"
-                        f" ({fresh.get('reviews', 0):,} reviews, {fresh.get('review_source')})"
-                    )
+            try:
+                for future in as_completed(futures):
+                    if future.cancelled():
+                        continue
+                    key, fresh = future.result()
+                    if fresh is None:
+                        continue
+                    previous = cache["games"].get(key)
+                    if fresh.get("failed"):
+                        summary["failed"] += 1
+                        # A manual "not sold on Steam" beats any earlier guess.
+                        cache["games"][key] = fresh if fresh.get("blocked") else _merge_failure(previous, fresh, at)
+                        log(f"  ! {fresh.get('game')}: {fresh.get('error')}")
+                    else:
+                        cache["games"][key] = fresh
+                        summary["fetched"] += 1
+                        if summary["fetched"] % 25 == 0:
+                            # A killed run must not lose what it already collected.
+                            save_cache(cache, cache_path)
+                        log(
+                            f"  + {fresh['game']} -> {fresh.get('matched_name') or fresh.get('appid')}"
+                            f" ({fresh.get('reviews', 0):,} reviews, {fresh.get('review_source')})"
+                        )
+            except RateLimited:
+                stop_event.set()
+                for pending in futures:
+                    pending.cancel()
+                raise
     except RateLimited as error:
         summary["rate_limited"] = True
         log(f"stopped: {error}; keeping the cache for the next run")

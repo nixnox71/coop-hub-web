@@ -35,9 +35,10 @@ jobs:
       - name: Scout the directory and the GitHub repositories
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIMIT: ${{ github.event.inputs.limit || '150' }}
         run: |
           python scripts/scout.py \
-            --limit "${{ github.event.inputs.limit || '150' }}" \
+            --limit "$LIMIT" \
             --concurrency 6 \
             --max-age-hours 18
 

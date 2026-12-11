@@ -46,7 +46,8 @@ def _text(value, default: str = "") -> str:
         return default
     if isinstance(value, bool):
         return "yes" if value else "no"
-    return str(value).strip()
+    text = str(value).strip()
+    return text if text else default
 
 
 def _dedupe(values, limit: int | None = None) -> list[str]:
@@ -95,7 +96,6 @@ def _repo_state(entry: dict, cache: dict) -> tuple[str, dict | None]:
 
 def build_entry(entry: dict, cache: dict, today: dt.date, steam: dict | None = None) -> dict:
     """One web entry: identity, scoring, display fields, repository facts."""
-    scored = scoring.score_entry(entry, today)
     activity = scoring.activity_info(entry, today)
     slug, repo = _repo_state(entry, cache)
     repo_info = None
@@ -120,6 +120,9 @@ def build_entry(entry: dict, cache: dict, today: dt.date, steam: dict | None = N
             }
     if activity["known"] and "source" not in activity:
         activity["source"] = "directory"
+
+    score_input = dict(entry, last_activity=activity["date"]) if activity.get("source") == "github" else entry
+    scored = scoring.score_entry(score_input, today)
 
     scope = entry.get("coop_scope") if isinstance(entry.get("coop_scope"), dict) else {}
     scope_clean = {
@@ -389,19 +392,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", default=str(DATA / "directory.source.json"))
     parser.add_argument("--out", default=str(DATA))
     parser.add_argument("--cache", default=str(DATA / "github-cache.json"))
+    parser.add_argument("--steam", default="", help="Path to steam-cache.json")
     parser.add_argument("--today", default="", help="Override the reference date (YYYY-MM-DD)")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
     today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
     cache_path = Path(args.cache) if Path(args.cache).exists() else None
+    if args.steam:
+        steam_path = Path(args.steam)
+    else:
+        source_steam = Path(args.source).resolve().parent / "steam-cache.json"
+        out_steam = Path(args.out) / "steam-cache.json"
+        steam_path = out_steam if out_steam.exists() else (source_steam if source_steam.exists() else DATA / "steam-cache.json")
     entries, meta = build(
         Path(args.source),
         Path(args.out),
         cache_path=cache_path,
         today=today,
         changelog_path=Path(args.out) / "changelog.json",
-        steam_path=Path(args.out) / "steam-cache.json",
+        steam_path=steam_path,
     )
     if not args.quiet:
         totals = meta["totals"]

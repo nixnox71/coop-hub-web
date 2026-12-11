@@ -51,7 +51,6 @@ EDITION_WORDS = (
     "emperor edition",
     "hd edition",
     "redux",
-    "enhanced edition",
     "classic edition",
 )
 
@@ -147,7 +146,7 @@ def multiplier(reviews: int, year: int | None, price_usd: float | None, is_free:
     if is_free:
         return MULTIPLIER_FREE
     # An unknown price (delisted app, region lock) is not the same as free.
-    if price_usd is not None and price_usd < 10:
+    if price_usd is not None and 0 < price_usd < 10:
         return MULTIPLIER_CHEAP
     if year and year >= 2020:
         return MULTIPLIER_RECENT
@@ -210,11 +209,11 @@ def round_estimate(value: int) -> int:
 
 def compact_stats(record: dict | None, year=None) -> dict | None:
     """The per-entry block baked into ``data/directory.json``."""
-    if not isinstance(record, dict) or not record.get("appid"):
+    if not isinstance(record, dict) or record.get("failed") or not record.get("appid"):
         return None
     reviews = int(record.get("reviews") or 0)
     owners = None
-    if record.get("owners_low"):
+    if record.get("owners_low") is not None:
         owners = [record.get("owners_low"), record.get("owners_high")]
     est = estimate(reviews, year, record.get("price_usd"), bool(record.get("is_free")), owners)
     prices = {

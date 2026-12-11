@@ -31,6 +31,7 @@ import datetime as dt
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -57,7 +58,7 @@ RESERVE_AUTHENTICATED = 50
 
 
 def now_iso(tz: dt.tzinfo | None = None) -> str:
-    return dt.datetime.now(tz or dt.timezone.utc).astimezone().isoformat(timespec="seconds")
+    return dt.datetime.now(tz or dt.timezone.utc).isoformat(timespec="seconds")
 
 
 class RateLimited(RuntimeError):
@@ -101,6 +102,7 @@ class GitHubClient:
         self.remaining: int | None = None
         self.reset_epoch: int | None = None
         self.requests = 0
+        self._lock = threading.Lock()
 
     def _request(self, url: str) -> tuple[int, dict, bytes]:
         headers = {
@@ -127,28 +129,33 @@ class GitHubClient:
     def _track_limit(self, headers: dict) -> None:
         remaining = _header(headers, "X-RateLimit-Remaining")
         reset = _header(headers, "X-RateLimit-Reset")
-        if remaining.isdigit():
-            self.remaining = int(remaining)
-        if reset.isdigit():
-            self.reset_epoch = int(reset)
+        with self._lock:
+            if remaining.isdigit():
+                self.remaining = int(remaining)
+            if reset.isdigit():
+                self.reset_epoch = int(reset)
 
     def get_json(self, path: str) -> tuple[int, dict, dict]:
         url = path if path.startswith("http") else f"{API_ROOT}{path}"
         attempt = 0
         while True:
             attempt += 1
-            self.requests += 1
+            with self._lock:
+                self.requests += 1
             status, headers, body = self._request(url)
             self._track_limit(headers)
+            with self._lock:
+                remaining = self.remaining
+                reset_epoch = self.reset_epoch
             if status in (403, 429):
                 retry_after = _header(headers, "Retry-After")
-                if self.remaining == 0 or retry_after:
+                if remaining == 0 or retry_after:
                     raise RateLimited(
-                        f"GitHub rate limit reached (HTTP {status})", self.reset_epoch
+                        f"GitHub rate limit reached (HTTP {status})", reset_epoch
                     )
                 # Secondary limit / abuse detection: back off, then retry.
                 if attempt > self.max_retries:
-                    raise RateLimited(f"GitHub kept refusing (HTTP {status})", self.reset_epoch)
+                    raise RateLimited(f"GitHub kept refusing (HTTP {status})", reset_epoch)
                 self._sleep(min(60, 2 ** attempt * 5))
                 continue
             if status >= 500:
@@ -163,7 +170,7 @@ class GitHubClient:
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     payload = {}
             if status == 401:
-                raise RateLimited("GitHub token rejected (HTTP 401)", self.reset_epoch)
+                raise RateLimited("GitHub token rejected (HTTP 401)", reset_epoch)
             return status, headers, payload
 
     def repo(self, slug: str) -> dict | None:
@@ -190,13 +197,15 @@ class GitHubClient:
             return
         resources = (payload or {}).get("resources") or {}
         core = resources.get("core") or {}
-        if core.get("remaining") is not None:
-            self.remaining = int(core["remaining"])
-        if core.get("reset") is not None:
-            self.reset_epoch = int(core["reset"])
+        with self._lock:
+            if core.get("remaining") is not None:
+                self.remaining = int(core["remaining"])
+            if core.get("reset") is not None:
+                self.reset_epoch = int(core["reset"])
 
     def budget(self) -> int:
-        limit = self.remaining
+        with self._lock:
+            limit = self.remaining
         if limit is None:
             return 0
         reserve = RESERVE_AUTHENTICATED if self.token else RESERVE_UNAUTHENTICATED
@@ -311,18 +320,26 @@ def diff_directories(old: Iterable[dict], new: Iterable[dict], at: str) -> list[
     return events[:120]
 
 
+def _canonical_entry(entry: dict) -> dict:
+    cleaned = {
+        str(key): _normalise_value(value)
+        for key, value in (entry or {}).items()
+        if key != "score"
+    }
+    cleaned.setdefault("other_urls", [])
+    cleaned.setdefault("sources", [])
+    if not isinstance(cleaned.get("coop_scope"), dict):
+        cleaned["coop_scope"] = {}
+    return cleaned
+
+
 def _same_content(old: dict, new_entries: list[dict]) -> bool:
     old_entries = old.get("entries") or []
     if len(old_entries) != len(new_entries):
         return False
-    old_keys = [_identity(entry) for entry in old_entries]
-    new_keys = [_identity(entry) for entry in new_entries]
-    if old_keys != new_keys:
-        return False
-    # Identity covers game/project/url; also notice status-only edits upstream.
-    old_status = [build_data._text(entry.get("status")) for entry in old_entries]
-    new_status = [build_data._text(entry.get("status")) for entry in new_entries]
-    return old_status == new_status
+    return [_canonical_entry(entry) for entry in old_entries] == [
+        _canonical_entry(entry) for entry in new_entries
+    ]
 
 
 def sync_source(
@@ -377,16 +394,13 @@ def repo_targets(entries: Iterable[dict]) -> list[tuple[str, dict]]:
         score = int(entry.get("score") or 0)
         primary = github_repos.primary_repo(entry)
         for slug in github_repos.entry_repos(entry):
-            scored.append((0 if slug == primary else 1, -score, slug.lower(), entry))
+            scored.append((0 if slug == primary else 1, -score, slug.lower(), slug, entry))
     seen: set[str] = set()
     ordered: list[tuple[str, dict]] = []
-    for _, _, key, entry in sorted(scored, key=lambda row: (row[0], row[1], row[2])):
+    for _, _, key, slug, entry in sorted(scored, key=lambda row: (row[0], row[1], row[2])):
         if key in seen:
             continue
         seen.add(key)
-        slug = github_repos.primary_repo(entry) or next(
-            (s for s in github_repos.entry_repos(entry) if s.lower() == key), key
-        )
         ordered.append((slug, entry))
     return ordered
 
@@ -478,10 +492,23 @@ def diff_repo(previous: dict | None, fresh: dict | None, slug: str, entry: dict,
     return events
 
 
+def _event_sort_key(event: dict) -> tuple[float, str]:
+    stamp = str(event.get("at") or "").strip()
+    if not stamp:
+        return (float("-inf"), "")
+    try:
+        parsed = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return (parsed.astimezone(dt.timezone.utc).timestamp(), stamp)
+    except ValueError:
+        return (float("-inf"), stamp)
+
+
 def append_changelog(path: Path, events: list[dict], at: str, limit: int = CHANGELOG_LIMIT) -> dict:
     changelog = build_data._load_json(path, {}) or {}
     existing = changelog.get("events") or []
-    merged = sorted([*events, *existing], key=lambda event: event.get("at", ""), reverse=True)[:limit]
+    merged = sorted([*events, *existing], key=_event_sort_key, reverse=True)[:limit]
     payload = {"schema": 1, "updated_at": at, "events": merged}
     build_data._write_json(path, payload)
     return payload
@@ -579,11 +606,16 @@ def run_scout(
         else:
             log(f"fetching {len(queue)} repositories ({len(due)} due, budget {budget})")
 
+            stop_event = threading.Event()
+
             def fetch(pair: tuple[str, dict]) -> tuple[str, dict, dict | None, str]:
                 slug, entry = pair
+                if stop_event.is_set():
+                    return slug, entry, None, "cancelled"
                 try:
                     return slug, entry, client.repo(slug), ""
                 except RateLimited as error:
+                    stop_event.set()
                     return slug, entry, None, f"rate-limit: {error}"
                 except (FetchError, ValueError) as error:
                     return slug, entry, None, f"error: {error}"
@@ -591,11 +623,20 @@ def run_scout(
             with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
                 futures = [pool.submit(fetch, pair) for pair in queue]
                 for future in as_completed(futures):
+                    if future.cancelled():
+                        continue
                     slug, entry, fresh, error = future.result()
+                    if error == "cancelled":
+                        continue
                     if error:
                         summary["errors"] += 1
                         if error.startswith("rate-limit"):
                             summary["stopped"] = "rate-limit"
+                            stop_event.set()
+                            for pending in futures:
+                                pending.cancel()
+                            log(f"  ! {slug}: {error}")
+                            break
                         log(f"  ! {slug}: {error}")
                         continue
                     key = slug.lower()
@@ -614,8 +655,13 @@ def run_scout(
                         }
                     events.extend(diff_repo(previous, fresh, slug, entry, at))
                     summary["repos_checked"] += 1
-                    if client.remaining is not None and client.remaining <= 2:
+                    with client._lock:
+                        remaining = client.remaining
+                    if remaining is not None and remaining <= 2:
                         summary["stopped"] = "budget"
+                        stop_event.set()
+                        for pending in futures:
+                            pending.cancel()
                         break
 
         cache["meta"] = {

@@ -189,3 +189,84 @@ def test_write_json_serialises_dates_as_iso_strings(tmp_path):
         {"checked": dt.date(2026, 10, 16), "nested": [{"at": dt.datetime(2026, 10, 16, 3, 12)}]},
     )
     assert read(path) == {"checked": "2026-10-16", "nested": [{"at": "2026-10-16T03:12:00"}]}
+
+
+def test_github_fresher_push_updates_freshness_and_score(tmp_path, source_file):
+    source = read(source_file)
+    for entry in source["entries"]:
+        entry["last_activity"] = "2018-01"
+        entry["url"] = "https://github.com/example/test-coop"
+    source_file.write_text(json.dumps(source), encoding="utf-8")
+
+    no_cache_entries, _ = build_data.build(source_file, tmp_path / "plain", cache_path=None, today=TODAY)
+    cache_path = tmp_path / "github-cache.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "repos": {
+                    "example/test-coop": {
+                        "slug": "example/test-coop",
+                        "stars": 50,
+                        "pushed_at": "2026-11-26T10:00:00Z",
+                        "archived": False,
+                        "checked_at": "2026-11-28T00:00:00+00:00",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    cached_entries, _ = build_data.build(source_file, tmp_path / "cached", cache_path=cache_path, today=TODAY)
+    plain_alpha = next(e for e in no_cache_entries if e["game"] == "Alpha Playable")
+    cached_alpha = next(e for e in cached_entries if e["game"] == "Alpha Playable")
+    assert cached_alpha["quality"]["freshness"] == 1.0
+    assert cached_alpha["quality"]["freshness"] > plain_alpha["quality"]["freshness"]
+    assert cached_alpha["score"] > plain_alpha["score"]
+
+
+def test_empty_strings_fall_back_to_defaults(tmp_path, source_file):
+    source = read(source_file)
+    source["entries"][0]["networking"] = ""
+    source["entries"][0]["players"] = "   "
+    source["entries"][0]["open_source"] = ""
+    source["entries"][0]["qa"] = ""
+    source["entries"][0]["last_activity"] = ""
+    source_file.write_text(json.dumps(source), encoding="utf-8")
+
+    entries, meta = build_data.build(source_file, tmp_path, today=TODAY)
+    alpha = next(e for e in entries if e["game"] == "Alpha Playable")
+    assert alpha["networking"] == "unknown"
+    assert alpha["players"] == "unknown"
+    assert alpha["open_source"] == "unknown"
+    assert alpha["qa"] == "none"
+    assert alpha["last_activity"] == "unknown"
+    assert all(name != "" for name, _ in meta["networking"])
+
+
+def test_cli_finds_steam_cache_near_source_when_out_differs(tmp_path, source_file):
+    steam_cache = source_file.parent / "steam-cache.json"
+    steam_cache.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "games": {
+                    "alpha playable": {
+                        "game": "Alpha Playable",
+                        "appid": 111,
+                        "reviews": 5000,
+                        "price_usd": 19.99,
+                        "review_source": "appdetails",
+                        "checked_at": "2026-11-28T00:00:00+00:00",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "custom-out"
+    rc = build_data.main(["--source", str(source_file), "--out", str(out_dir), "--today", "2026-11-28", "--quiet"])
+    assert rc == 0
+    written = read(out_dir / "directory.json")
+    alpha = next(e for e in written["entries"] if e["game"] == "Alpha Playable")
+    assert alpha["steam"] and alpha["steam"]["appid"] == 111

@@ -354,3 +354,127 @@ def test_build_without_steam_cache_still_works(tmp_path, source_file):
     )
     assert all(entry["steam"] is None for entry in entries)
     assert meta["steam"]["games_with_stats"] == 0
+
+
+def test_compact_stats_drops_failed_and_clamps_zero_owners_low():
+    failed_record = {"appid": 2070, "failed": True, "reviews": 0, "error": "no review data"}
+    assert steam_stats.compact_stats(failed_record, 2000) is None
+
+    zero_low = {
+        "appid": 123,
+        "matched_name": "Indie Game",
+        "reviews": 100_000,
+        "positive": 90_000,
+        "positive_pct": 90,
+        "price_usd": 19.99,
+        "is_free": False,
+        "owners_low": 0,
+        "owners_high": 20_000,
+        "review_source": "appdetails",
+        "checked_at": "2026-12-10T00:00:00+00:00",
+    }
+    block = steam_stats.compact_stats(zero_low, 2024)
+    assert block is not None
+    assert block["est_high"] <= 40_000
+
+
+def test_delisted_zero_price_paid_game_does_not_use_cheap_multiplier():
+    est = steam_stats.estimate(100_000, year=2015, price_usd=0.0, is_free=False)
+    assert est["multiplier"] == steam_stats.MULTIPLIER_MODERN
+    assert len(steam_stats.EDITION_WORDS) == len(set(steam_stats.EDITION_WORDS))
+
+
+def test_fetch_game_clamps_positive_pct_and_avoids_double_appdetails():
+    class CountingClient(FakeClient):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self.appdetails_calls = 0
+
+        def appdetails(self, appid):
+            self.appdetails_calls += 1
+            return super().appdetails(appid)
+
+    client = CountingClient(
+        search={"My Game": [{"id": 500, "name": "My Game!"}]},
+        details={500: {"name": "My Game", "is_free": False, "price": 19.99, "initial": 19.99, "reviews": 1000}},
+        spy={500: {"name": "My Game", "reviews": 1140, "positive": 1100, "negative": 40,
+                   "owners_low": 20_000, "owners_high": 50_000, "price": 19.99, "initial": 19.99, "source": "steamspy"}},
+    )
+    record = fetch_steam_stats.fetch_game(
+        client, {"game": "My Game", "key": "my game", "year": "2020"}, verify_fuzzy=True
+    )
+    assert record["positive_pct"] == 100
+    assert client.appdetails_calls == 1
+
+
+def test_refresh_unblocks_when_override_has_positive_appid_and_stops_on_rate_limit(tmp_path):
+    overrides = tmp_path / "overrides.json"
+    overrides.write_text(json.dumps({"Diablo": 9999}), encoding="utf-8")
+    source = tmp_path / "directory.source.json"
+    source.write_text(
+        json.dumps({"entries": [{"game": "Diablo", "year": "1996"}, {"game": "Portal 2", "year": "2011"}]}),
+        encoding="utf-8",
+    )
+    cache_path = tmp_path / "steam-cache.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "games": {
+                    "diablo": {
+                        "game": "Diablo",
+                        "failed": True,
+                        "blocked": True,
+                        "checked_at": "2026-12-10T00:00:00+00:00",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = FakeClient(
+        search={"Portal 2": [{"id": 620, "name": "Portal 2"}]},
+        details={
+            9999: {"name": "Diablo", "is_free": False, "price": 9.99, "initial": 9.99, "reviews": 1234},
+            620: {"name": "Portal 2", "is_free": False, "price": 9.99, "initial": 9.99, "reviews": 400_000},
+        },
+    )
+    summary = fetch_steam_stats.refresh(
+        client=client,
+        data_dir=tmp_path,
+        source_path=source,
+        cache_path=cache_path,
+        overrides_path=overrides,
+        limit=10,
+        max_age_hours=72,
+        concurrency=1,
+        log=lambda message: None,
+    )
+    assert summary["fetched"] == 2
+    rec = fetch_steam_stats.load_cache(cache_path)["games"]["diablo"]
+    assert rec["appid"] == 9999 and not rec.get("blocked")
+
+    class RateLimitClient(FakeClient):
+        def search(self, term):
+            self.requests += 1
+            raise fetch_steam_stats.RateLimited("429")
+
+    rl_client = RateLimitClient()
+    rl_source = tmp_path / "rl.json"
+    rl_source.write_text(
+        json.dumps({"entries": [{"game": f"Game {i}", "year": "2020"} for i in range(10)]}),
+        encoding="utf-8",
+    )
+    rl_summary = fetch_steam_stats.refresh(
+        client=rl_client,
+        data_dir=tmp_path,
+        source_path=rl_source,
+        cache_path=tmp_path / "rl-cache.json",
+        overrides_path=tmp_path / "empty-overrides.json",
+        limit=10,
+        max_age_hours=0,
+        concurrency=1,
+        log=lambda message: None,
+    )
+    assert rl_summary["rate_limited"] is True
+    assert rl_client.requests == 1

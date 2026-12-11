@@ -473,3 +473,80 @@ def test_sync_source_writes_a_snapshot_with_unquoted_dates(tmp_path):
     assert changed is True
     assert entries[0]["checked"] == "2026-10-16"
     assert json.loads(source_path.read_text())["entries"][0]["checked"] == "2026-10-16"
+
+
+def test_repo_targets_keeps_secondary_slugs_without_duplicating_primary():
+    entries = [
+        {
+            "game": "Multi",
+            "project": "Mod",
+            "url": "https://github.com/owner/primary-repo",
+            "other_urls": ["https://github.com/owner/secondary-repo"],
+            "sources": ["https://github.com/owner/source-repo"],
+            "score": 80,
+        }
+    ]
+    slugs = [slug for slug, _ in scout.repo_targets(entries)]
+    assert slugs == ["owner/primary-repo", "owner/secondary-repo", "owner/source-repo"]
+    assert len(slugs) == len(set(s.lower() for s in slugs))
+
+
+def test_same_content_detects_non_status_field_updates():
+    base = [
+        {
+            "game": "G",
+            "project": "P",
+            "url": "https://github.com/a/b",
+            "status": "playable",
+            "notes": "original note",
+            "coop_scope": {"story": "partial"},
+            "last_activity": "2026-10",
+            "other_urls": [],
+            "sources": [],
+        }
+    ]
+    old = {"entries": base}
+    assert scout._same_content(old, [dict(base[0])]) is True
+    updated = [dict(base[0], notes="updated note")]
+    assert scout._same_content(old, updated) is False
+    updated_scope = [dict(base[0], coop_scope={"story": "yes"})]
+    assert scout._same_content(old, updated_scope) is False
+
+
+def test_append_changelog_sorts_mixed_timezones_chronologically(tmp_path):
+    path = tmp_path / "changelog.json"
+    # 10:00+09:00 is 01:00Z (earlier than 08:00+00:00)
+    events = [
+        {"at": "2026-12-10T10:00:00+09:00", "type": "stars", "game": "Earlier"},
+        {"at": "2026-12-10T08:00:00+00:00", "type": "stars", "game": "Later"},
+    ]
+    payload = scout.append_changelog(path, events, "2026-12-10T08:30:00+00:00")
+    assert [e["game"] for e in payload["events"]] == ["Later", "Earlier"]
+    assert scout.now_iso().endswith("+00:00")
+
+
+def test_run_scout_cancels_remaining_futures_on_rate_limit(tmp_path):
+    source = tmp_path / "directory.source.json"
+    source.write_text(json.dumps({"entries": [], "synced_at": "2026-11-20T00:00:00"}), encoding="utf-8")
+    repo_calls = []
+
+    def dispatch(request, timeout=None):
+        url = getattr(request, "full_url", str(request))
+        if "directory.yaml" in url:
+            return FakeResponse(200, {}, yaml_entries(120).encode())
+        if url.endswith("/rate_limit"):
+            body = json.dumps({"resources": {"core": {"remaining": 30, "reset": 5000}}}).encode()
+            return FakeResponse(200, {}, body)
+        repo_calls.append(url)
+        return FakeResponse(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "5000"}, b"{}")
+
+    summary = scout.run_scout(
+        limit=20,
+        concurrency=1,
+        opener=dispatch,
+        data_dir=tmp_path,
+        log=lambda message: None,
+        today=dt.date(2026, 11, 28),
+    )
+    assert summary["stopped"] == "rate-limit"
+    assert len(repo_calls) == 1
