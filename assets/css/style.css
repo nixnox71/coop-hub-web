@@ -1312,6 +1312,10 @@ p {
   background: rgba(148, 163, 184, 0.05);
 }
 
+.feed-item[data-id] {
+  cursor: pointer;
+}
+
 .feed-dot {
   flex: none;
   width: 8px;
@@ -2135,10 +2139,6 @@ p {
 
   .kpi-card:last-child {
     grid-column: span 2;
-  }
-
-  .toolbar {
-    top: 60px;
   }
 
   .toolbar {

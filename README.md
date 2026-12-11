@@ -1,7 +1,7 @@
 # 🌐 Co-op Hub Web Tracker
 
 싱글 플레이 게임을 **친구와 함께 하는 Co-op 게임으로 바꿔 주는 프로젝트**를 추적하는 무료 정적 웹사이트입니다.
-[`cranebeaker/coop-anything`](https://github.com/cranebeaker/coop-anything) 디렉터리의 **369개 게임 · 587개 프로젝트**를 0~100점 코옵 준비도로 채점해 보여 주고, PC용 **Co-op Hub** 유틸리티로 자연스럽게 유입시킵니다.
+[`cranebeaker/coop-anything`](https://github.com/cranebeaker/coop-anything) 디렉터리의 **370종 이상 게임 · 약 600개 프로젝트**(매 6시간 자동 동기화)를 0~100점 코옵 준비도로 채점해 보여 주고, PC용 **Co-op Hub** 유틸리티로 자연스럽게 유입시킵니다.
 
 - **서버비 0원** — GitHub Pages에 그대로 올리는 정적 사이트 (DB·API·백엔드 없음)
 - **6시간마다 자동 갱신** — GitHub Actions 스카우트가 디렉터리 + 저장소 스타/최근 커밋 + 스팀 리뷰 수를 갱신
@@ -41,8 +41,7 @@ coop-hub-web/
 │  └─ github_repos.py             # URL → owner/repo 추출
 ├─ tests/                         # pytest 단위 + Playwright 브라우저 테스트
 └─ .github/workflows/
-   ├─ scout.yml                   # 6시간마다 스카우트 → 커밋 → 배포
-   └─ deploy.yml                  # GitHub Pages 배포
+   └─ scout.yml                   # 6시간마다 스카우트 → 커밋 → Pages 리빌드 트리거
 ```
 
 ## 2. 로컬에서 보기
@@ -71,7 +70,7 @@ python scripts/fetch_steam_stats.py --dry-run                # 네트워크 없�
 `fetch_steam_stats.py`는 게임마다
 
 1. 스팀 상점 검색 API로 **진짜 AppID**를 찾고(정확 일치 → 에디션 이름 제거 일치 → 접두 일치 순, 애매하면 매칭하지 않음),
-2. 스팀 공식 리뷰 API(`appreviews`)를 먼저 시도하고, 막히면 상점 앱 정보(`appdetails`의 `recommendations.total`), 그다음 SteamSpy가 공개하는 스팀 긍정/부정 리뷰 수를 씁니다,
+2. 스팀 상점 앱 정보(`appdetails`의 `recommendations.total`·가격·무료 여부)를 먼저 시도하고, 리뷰 수가 없으면 스팀 공식 리뷰 API(`appreviews`), 그다음 SteamSpy가 공개하는 스팀 긍정/부정 리뷰 수를 폴백으로 씁니다(긍정률과 소유자 구간 보정도 SteamSpy를 보조 활용),
 3. 실패하면 **직전 값을 그대로 둡니다**(`last_error`만 기록). 오래된 게임부터 `--max-age-hours`(기본 72시간)만큼씩 나눠 갱신하므로 6시간 스카우트가 조금씩 전체를 채웁니다.
 
 검색으로 잘못 잡히는 게임(예: `Skyrim` → 스페셜 에디션, 리마스터만 있는 작품, 스팀에 없는 콘솔 독점작)은 `scripts/steam_overrides.json`에서 AppID를 고정하거나 `0`으로 제외합니다.
@@ -87,13 +86,13 @@ API 예절: `X-RateLimit-Remaining`을 보고 **여유분을 남긴 채** 중단
 
 ## 4. GitHub Pages 배포 (서버비 0원)
 
-> **지금 이 저장소가 돌아가는 방식** — Public 저장소 `nixnox71/coop-hub-web`의 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 로 배포되어 있습니다. 즉 `main`에 푸시한 정적 파일이 그대로 사이트가 되고, `data/` 는 푸시 시점의 빌드 결과입니다(서버에서 다시 빌드하지 않음).
-> 아래 2~4번은 `deploy.yml`·`scout.yml` 이 저장소에 들어 있는 경우(Actions 배포)의 절차입니다.
+> **지금 이 저장소가 돌아가는 방식** — Public 저장소 `nixnox71/coop-hub-web`의 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 로 배포되어 있습니다. 즉 `main`에 푸시한 정적 파일이 그대로 사이트가 되고, `data/` 는 푸시 시점의 빌드 결과입니다(서버에서 다시 빌드하지 않음). `scout.yml`이 6시간마다 `data/`를 갱신·커밋하고 Pages 빌드를 트리거합니다.
+> 별도 GitHub Actions 배포 워크플로를 추가해 운영할 경우 아래 절차를 따릅니다.
 
 1. 새 저장소를 만들고 이 폴더의 내용을 그대로 올립니다 (`index.html`이 루트에 오도록).
-2. **Settings → Pages → Build and deployment → Source: GitHub Actions** 선택.
-3. `main` 브랜치에 푸시하면 `deploy.yml`이 자동 배포합니다. `https://<아이디>.github.io/<저장소>/` 로 열립니다.
-4. **Actions → Scout → Run workflow** 로 첫 스카우트를 한 번 돌리면 스타·최근 커밋이 채워집니다.
+2. **Settings → Pages → Build and deployment → Source: Deploy from a branch (`main` / `/ (root)`)** 를 선택합니다.
+3. `main` 브랜치에 푸시하면 `https://<아이디>.github.io/<저장소>/` 로 바로 열립니다.
+4. **Actions → Scout → Run workflow** 로 첫 스카우트를 한 번 돌리면 스타·최근 커밋·스팀 리뷰가 채워집니다.
    (워크플로는 `GITHUB_TOKEN`을 자동으로 쓰므로 별도 시크릿 설정이 필요 없습니다.)
 
 브랜치 배포로 운영할 때의 데이터 갱신은 로컬에서 `scripts/scout.py` → `scripts/build_data.py` 를 돌리고 `data/` 를 커밋·푸시하면 됩니다.

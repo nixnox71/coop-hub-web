@@ -3,8 +3,7 @@
 Serves ``coop-hub-web/`` on a free local port and drives it with Playwright in
 desktop (1440x900) and mobile (390x844) viewports. Every test also asserts the
 page produced no JavaScript errors, no failed requests and no horizontal
-overflow, and the two tests marked ``preview`` write the deliverable
-screenshots into ``downloads/``.
+overflow, and the preview screenshot tests write into pytest's ``tmp_path``.
 
 Run:  python -m pytest tests/test_site_e2e.py -q
 Skips itself when Playwright or its Chromium build is unavailable.
@@ -24,15 +23,21 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT.parent
-DOWNLOADS = WORKSPACE / "downloads"
 
-os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(WORKSPACE / ".pw-browsers"))
-_ld = os.environ.get("LD_LIBRARY_PATH", "")
+_pw_dir = WORKSPACE / ".pw-browsers"
+if _pw_dir.exists():
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(_pw_dir))
 _libdirs = [
-    WORKSPACE / ".libs" / "usr" / "lib" / "x86_64-linux-gnu",
-    WORKSPACE / ".libs" / "usr" / "lib",
+    path
+    for path in (
+        WORKSPACE / ".libs" / "usr" / "lib" / "x86_64-linux-gnu",
+        WORKSPACE / ".libs" / "usr" / "lib",
+    )
+    if path.exists()
 ]
-os.environ["LD_LIBRARY_PATH"] = ":".join([str(path) for path in _libdirs if path.exists()] + ([_ld] if _ld else []))
+if _libdirs:
+    _ld = os.environ.get("LD_LIBRARY_PATH", "")
+    os.environ["LD_LIBRARY_PATH"] = ":".join([str(path) for path in _libdirs] + ([_ld] if _ld else []))
 
 sync_api = pytest.importorskip("playwright.sync_api")
 sync_playwright = sync_api.sync_playwright
@@ -128,19 +133,19 @@ def test_desktop_initial_render(desktop):
     assert page.locator(".card").count() <= 48
     for node_id in ("kpi-projects", "kpi-playable", "kpi-active7", "kpi-active30"):
         value = page.inner_text(f"#{node_id}").strip()
-        assert value.isdigit() and int(value) > 0, (node_id, value)
+        digits = value.replace(",", "")
+        assert digits.isdigit() and int(digits) > 0, (node_id, value)
     assert "프로젝트" in page.inner_text("#result-count")
     assert page.get_attribute("html", "lang") == "ko"
     desktop.assert_clean()
 
 
-def test_desktop_preview_screenshot(browser, site_url):
+def test_desktop_preview_screenshot(browser, site_url, tmp_path):
     # The interaction tests use 1440x900; the preview is captured a little taller
     # so one screenshot shows the hero, the KPI bar and the first row of cards.
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
     session = PageSession(browser, site_url, {"width": 1440, "height": 1600})
     try:
-        target = DOWNLOADS / "coophub-web-preview-desktop.png"
+        target = tmp_path / "coophub-web-preview-desktop.png"
         session.page.screenshot(path=str(target))
         session.assert_clean()
         assert target.exists() and target.stat().st_size > 60_000
@@ -148,9 +153,8 @@ def test_desktop_preview_screenshot(browser, site_url):
         session.close()
 
 
-def test_desktop_v11_preview_screenshot(browser, site_url):
+def test_desktop_v11_preview_screenshot(browser, site_url, tmp_path):
     """v1.1 preview: the tracker scrolled into view with Steam badges visible."""
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
     session = PageSession(browser, site_url, {"width": 1440, "height": 1300})
     try:
         page = session.page
@@ -158,7 +162,7 @@ def test_desktop_v11_preview_screenshot(browser, site_url):
         page.wait_for_timeout(400)
         page.locator("#results").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
-        target = DOWNLOADS / "coophub-web-v11-desktop.png"
+        target = tmp_path / "coophub-web-v11-desktop.png"
         page.screenshot(path=str(target))
         session.assert_clean()
         assert target.exists() and target.stat().st_size > 50_000
@@ -172,8 +176,9 @@ def test_desktop_search_and_filters(desktop):
 
     page.fill("#search", "halo")
     page.wait_for_timeout(350)
-    assert page.locator(".card").count() < total
-    assert "1" in page.inner_text("#result-count")
+    matched = page.locator(".card").count()
+    assert 0 < matched < total
+    assert f"{matched:,}" in page.inner_text("#result-count")
 
     page.fill("#search", "zzzz-no-such-game")
     page.wait_for_timeout(350)
@@ -188,7 +193,8 @@ def test_desktop_search_and_filters(desktop):
     assert page.get_attribute(".chip[data-bucket='beta']", "aria-pressed") == "true"
     badges = page.locator(".card .badge.tone-beta")
     assert badges.count() == page.locator(".card").count()
-    assert "부분" in page.inner_text("#result-count") or "80" in page.inner_text("#result-count")
+    meta = json.loads((ROOT / "data" / "meta.json").read_text(encoding="utf-8"))
+    assert f"{meta['buckets']['beta']:,}" in page.inner_text("#result-count")
 
     page.click(".chip[data-bucket='all']")
     page.wait_for_timeout(300)
@@ -239,6 +245,7 @@ def test_desktop_detail_modal(desktop):
     assert page.evaluate("document.getElementById('detail-modal').open") is True
     assert page.get_attribute("#detail-modal", "aria-labelledby") == "detail-title"
     assert game in page.inner_text("#detail-title")
+    assert page.locator("#detail-modal .modal-card").count() == 1
     assert page.locator(".scope-grid .scope-item").count() == 5
     assert page.locator(".quality-row").count() == 5
     assert page.locator(".install-box").count() == 1
@@ -361,11 +368,10 @@ def test_mobile_layout(browser, site_url):
         session.close()
 
 
-def test_mobile_preview_screenshot(browser, site_url):
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+def test_mobile_preview_screenshot(browser, site_url, tmp_path):
     session = PageSession(browser, site_url, {"width": 390, "height": 1200}, mobile=True)
     try:
-        target = DOWNLOADS / "coophub-web-preview-mobile.png"
+        target = tmp_path / "coophub-web-preview-mobile.png"
         session.page.screenshot(path=str(target))
         session.assert_clean()
         assert target.exists() and target.stat().st_size > 40_000
@@ -373,14 +379,13 @@ def test_mobile_preview_screenshot(browser, site_url):
         session.close()
 
 
-def test_mobile_v11_preview_screenshot(browser, site_url):
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+def test_mobile_v11_preview_screenshot(browser, site_url, tmp_path):
     session = PageSession(browser, site_url, {"width": 390, "height": 1000}, mobile=True)
     try:
         page = session.page
         page.locator("#results").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
-        target = DOWNLOADS / "coophub-web-v11-mobile.png"
+        target = tmp_path / "coophub-web-v11-mobile.png"
         page.screenshot(path=str(target))
         session.assert_clean()
         assert target.exists() and target.stat().st_size > 30_000
@@ -393,6 +398,7 @@ def test_mobile_interactions(mobile):
     page.locator(".card").first.click()
     page.wait_for_selector("#detail-modal[open]")
     assert mobile.overflow() <= 1
+    assert page.locator("#detail-modal .modal-card").count() == 1
     assert page.locator(".scope-grid .scope-item").count() == 5
     page.click("#detail-modal [data-close-dialog]")
     page.wait_for_timeout(250)

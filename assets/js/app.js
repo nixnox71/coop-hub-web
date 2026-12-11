@@ -30,6 +30,7 @@
   };
 
   const dom = {};
+  const countTimers = new WeakMap();
 
   /* ------------------------------------------------------------- utilities */
 
@@ -45,6 +46,17 @@
   function safeHref(url) {
     const text = String(url || "").trim();
     return /^https?:\/\//i.test(text) ? text : "";
+  }
+
+  function clampScore(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 0;
+    return Math.max(0, Math.min(100, Math.round(num)));
+  }
+
+  function safeSteamAppId(value) {
+    const num = Number(value);
+    return Number.isInteger(num) && num > 0 ? num : 0;
   }
 
   function fmtNumber(value) {
@@ -110,23 +122,25 @@
 
   /* ---------------------------------------------------------------- render */
 
-  function renderAll() {
-    renderKpis();
+  function renderAll(options) {
+    const animateKpi = !(options && options.animateKpi === false);
+    renderKpis({ animate: animateKpi });
     renderEngineOptions();
     renderBands();
     renderFeed();
     applyFilters({ resetPage: true });
   }
 
-  function renderKpis() {
+  function renderKpis(options) {
     const meta = state.meta;
     if (!meta) return;
+    const animate = !(options && options.animate === false);
     const totals = meta.totals || {};
-    setCount(dom.kpiProjects, totals.projects);
+    setCount(dom.kpiProjects, totals.projects, { animate: animate });
     if (dom.kpiGames) dom.kpiGames.textContent = t("kpi.projects.sub", { games: fmtNumber(totals.games) });
-    setCount(dom.kpiPlayable, totals.playable);
-    setCount(dom.kpiActive7, totals.active_7d);
-    setCount(dom.kpiActive30, totals.active_30d);
+    setCount(dom.kpiPlayable, totals.playable, { animate: animate });
+    setCount(dom.kpiActive7, totals.active_7d, { animate: animate });
+    setCount(dom.kpiActive30, totals.active_30d, { animate: animate });
     const pct = totals.projects ? Math.round((totals.active_30d / totals.projects) * 100) : 0;
     if (dom.kpiActive30Sub) dom.kpiActive30Sub.textContent = t("kpi.active30.sub", { pct: pct });
     if (dom.kpiUpdated) {
@@ -145,11 +159,17 @@
     }
   }
 
-  function setCount(node, value) {
+  function setCount(node, value, options) {
     if (!node) return;
+    const prev = countTimers.get(node);
+    if (prev) {
+      window.cancelAnimationFrame(prev);
+      countTimers.delete(node);
+    }
     const target = Number(value || 0);
+    const animate = !(options && options.animate === false);
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || target === 0) {
+    if (!animate || reduce || target === 0) {
       node.textContent = fmtNumber(target);
       return;
     }
@@ -160,9 +180,13 @@
       const progress = Math.min(1, (now - started) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       node.textContent = fmtNumber(Math.round(from + (target - from) * eased));
-      if (progress < 1) window.requestAnimationFrame(step);
+      if (progress < 1) {
+        countTimers.set(node, window.requestAnimationFrame(step));
+      } else {
+        countTimers.delete(node);
+      }
     }
-    window.requestAnimationFrame(step);
+    countTimers.set(node, window.requestAnimationFrame(step));
   }
 
   function renderEngineOptions() {
@@ -289,7 +313,7 @@
           '<li class="feed-item" data-kind="' +
           esc(item.kind) +
           '"' +
-          (item.id ? ' data-id="' + esc(item.id) + '"' : "") +
+          (item.id ? ' role="button" tabindex="0" data-id="' + esc(item.id) + '"' : "") +
           ">" +
           '<span class="feed-dot"></span>' +
           '<div class="feed-text">' +
@@ -473,7 +497,8 @@
 
   function cardHtml(entry) {
     const tone = Score.scoreTone(entry);
-    const ring = Score.ringGeometry(entry.score, 26);
+    const score = clampScore(entry.score);
+    const ring = Score.ringGeometry(score, 26);
     const game = Score.showGameName(entry.game);
     const year = entry.year && entry.year !== "unknown" ? entry.year : "";
     const stars = entry.repo && entry.repo.stars ? entry.repo.stars : 0;
@@ -491,7 +516,7 @@
       '" role="button" tabindex="0" data-id="' +
       esc(entry.id) +
       '" aria-label="' +
-      esc(game + " — " + entry.project + " · " + status + " · " + entry.score) +
+      esc(game + " — " + entry.project + " · " + status + " · " + score) +
       '">' +
       '<div class="card-head">' +
       '<h3 class="card-game">' +
@@ -518,7 +543,7 @@
       '"></circle>' +
       "</svg>" +
       '<span class="ring-num">' +
-      entry.score +
+      score +
       "</span>" +
       "</div>" +
       '<div class="score-side">' +
@@ -526,7 +551,7 @@
       esc(t("card.score")) +
       "</span>" +
       '<div class="score-track"><span style="width:' +
-      entry.score +
+      score +
       '%"></span></div>' +
       '<div class="card-badges" style="margin-top:8px">' +
       '<span class="badge tone-' +
@@ -591,6 +616,7 @@
   function openDetail(id) {
     const entry = byId(id);
     if (!entry || !dom.detail) return;
+    if (!dom.detail.open) state.lastFocus = document.activeElement;
     state.currentId = id;
     dom.detailCard.innerHTML = detailHtml(entry);
     if (typeof dom.detail.showModal === "function") {
@@ -598,7 +624,7 @@
     } else {
       dom.detail.setAttribute("open", "");
     }
-    dom.detailCard.querySelector(".modal-card")?.scrollTo(0, 0);
+    dom.detailCard.scrollTo(0, 0);
     const close = dom.detailCard.querySelector("[data-close-dialog]");
     if (close) close.focus({ preventScroll: true });
   }
@@ -606,33 +632,34 @@
   function steamDetailHtml(entry) {
     const steam = entry.steam;
     if (!steam) return "";
-    const appUrl = "https://store.steampowered.com/app/" + steam.appid + "/";
+    const appid = safeSteamAppId(steam.appid);
+    const appUrl = appid ? "https://store.steampowered.com/app/" + appid + "/" : "";
     const name = steam.name || entry.game;
+    const appCell = appUrl
+      ? '<a href="' +
+        esc(appUrl) +
+        '" target="_blank" rel="noopener">' +
+        esc(name) +
+        ' <span class="steam-appid">#' +
+        appid +
+        "</span></a>"
+      : esc(name);
     const facts = [
-      [
-        t("steam.app"),
-        '<a href="' +
-          esc(appUrl) +
-          '" target="_blank" rel="noopener">' +
-          esc(name) +
-          " <span class=\"steam-appid\">#" +
-          esc(steam.appid) +
-          "</span></a>"
-      ],
+      [t("steam.app"), appCell],
       [
         t("steam.reviews"),
         steam.reviews
           ? esc(fmtNumber(steam.reviews)) +
             (steam.positive_pct ? " · " + esc(t("steam.positive", { pct: steam.positive_pct })) : "")
-          : t("card.noSteamData")
+          : esc(t("card.noSteamData"))
       ],
       [
         t("steam.est"),
         steam.est
           ? esc(Score.estimateLabel(entry)) + " " + esc(t("steam.copies")) + " (" + esc(Score.estimateRange(entry)) + ")"
-          : t("card.noSteamData")
+          : esc(t("card.noSteamData"))
       ],
-      [t("steam.price"), esc(Score.priceLabel(entry)) || t("card.unknown")]
+      [t("steam.price"), esc(Score.priceLabel(entry) || t("card.unknown"))]
     ];
     return (
       '<section class="detail-section steam-section"><h3>' +
@@ -652,7 +679,8 @@
 
   function detailHtml(entry) {
     const tone = Score.scoreTone(entry);
-    const ring = Score.ringGeometry(entry.score, 42);
+    const score = clampScore(entry.score);
+    const ring = Score.ringGeometry(score, 42);
     const quality = Score.qualityRows(entry.quality);
     const scope = entry.scope || {};
     const links = [];
@@ -694,7 +722,6 @@
     ];
 
     return (
-      '<div class="modal-card">' +
       '<button class="modal-close" type="button" data-close-dialog aria-label="' +
       esc(t("modal.close")) +
       '">×</button>' +
@@ -739,7 +766,7 @@
       '"></circle>' +
       "</svg>" +
       '<span class="ring-num">' +
-      entry.score +
+      score +
       "</span>" +
       "</div>" +
       '<span class="detail-score-label">' +
@@ -749,13 +776,14 @@
       '<div class="quality-list">' +
       quality
         .map(function (row) {
+          const pct = clampScore(row.percent);
           return (
             '<div class="quality-row"><span>' +
             esc(row.label) +
             '</span><span class="quality-bar"><span style="width:' +
-            row.percent +
+            pct +
             '%"></span></span><span class="quality-value">' +
-            row.percent +
+            pct +
             "</span></div>"
           );
         })
@@ -843,24 +871,28 @@
       esc(t("modal.installCta")) +
       "</button>" +
       "</div>" +
-      "</section>" +
-      "</div>"
+      "</section>"
     );
   }
 
-  function closeDialog(dialog) {
+  function closeDialog(dialog, options) {
     if (!dialog) return;
     if (typeof dialog.close === "function" && dialog.open) dialog.close();
     else dialog.removeAttribute("open");
-    if (state.lastFocus && typeof state.lastFocus.focus === "function") {
+    const restoreFocus = !(options && options.restoreFocus === false);
+    if (restoreFocus && state.lastFocus && typeof state.lastFocus.focus === "function") {
       state.lastFocus.focus({ preventScroll: true });
       state.lastFocus = null;
     }
   }
 
   function openPcModal() {
-    state.lastFocus = document.activeElement;
-    if (dom.detail && dom.detail.open) closeDialog(dom.detail);
+    const fromDetail = Boolean(dom.detail && dom.detail.open);
+    if (fromDetail) {
+      closeDialog(dom.detail, { restoreFocus: false });
+    } else {
+      state.lastFocus = document.activeElement;
+    }
     if (!dom.pc) return;
     if (typeof dom.pc.showModal === "function") {
       if (!dom.pc.open) dom.pc.showModal();
@@ -876,7 +908,7 @@
   function setLanguage(lang) {
     i18n.setLang(lang);
     i18n.apply();
-    renderAll();
+    renderAll({ animateKpi: false });
     if (state.currentId && dom.detail && dom.detail.open) {
       const entry = byId(state.currentId);
       if (entry) {
@@ -906,6 +938,14 @@
     dom.feed.addEventListener("click", function (event) {
       const item = event.target.closest(".feed-item[data-id]");
       if (item) openDetail(item.dataset.id);
+    });
+
+    dom.feed.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const item = event.target.closest(".feed-item[data-id]");
+      if (!item) return;
+      event.preventDefault();
+      openDetail(item.dataset.id);
     });
 
     const onSearch = debounce(function (value) {
@@ -978,6 +1018,7 @@
 
     document.querySelectorAll("[data-jump-playable]").forEach(function (button) {
       button.addEventListener("click", function () {
+        clearPreset();
         setBucket("playable");
         document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -1079,7 +1120,6 @@
     dom.presetChip = document.getElementById("preset-untapped");
     dom.reset = document.getElementById("reset-filters");
     dom.feed = document.getElementById("feed-list");
-    dom.footerYear = document.getElementById("footer-year");
     dom.detail = document.getElementById("detail-modal");
     dom.detailCard = document.getElementById("detail-card");
     dom.pc = document.getElementById("pc-modal");

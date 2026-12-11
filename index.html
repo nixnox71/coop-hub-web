@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Co-op Hub Web Tracker — 싱글게임 코옵 모드 현황</title>
-  <meta name="description" content="싱글 플레이 게임을 친구와 함께 즐길 수 있게 만든 587개 프로젝트를 한눈에. 플레이 가능 여부, 공유 범위, 최근 활동, 공식 링크까지 6시간마다 자동 갱신됩니다.">
+  <meta name="description" content="싱글 플레이 게임을 친구와 함께 즐길 수 있게 만든 코옵 모드·패치 프로젝트를 한눈에. 플레이 가능 여부, 공유 범위, 최근 활동, 공식 링크까지 6시간마다 자동 갱신됩니다.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#070b12">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Co-op Hub Web Tracker">
-  <meta property="og:description" content="싱글게임을 친구와 함께. 587개 코옵 프로젝트를 점수와 함께 추적합니다.">
+  <meta property="og:description" content="싱글게임을 친구와 함께. 커뮤니티 코옵 프로젝트를 점수와 함께 추적합니다.">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
@@ -36,7 +37,7 @@
         <span class="brand-text">Co-op&nbsp;Hub<span class="brand-sub" data-i18n="brand.sub">WEB TRACKER</span></span>
       </a>
 
-      <nav class="nav" aria-label="Sections">
+      <nav class="nav" aria-label="섹션 이동" data-i18n-attr="aria-label:nav.sections">
         <a href="#results" data-i18n="nav.tracker">Tracker</a>
         <a href="#recent" data-i18n="nav.recent">Recent</a>
         <a href="#safety" data-i18n="nav.safety">Safety</a>
@@ -45,7 +46,7 @@
 
       <div class="header-actions">
         <button class="pc-link" type="button" data-open-pc data-i18n="nav.pc">PC 앱</button>
-        <button class="lang-toggle" id="lang-toggle" type="button" data-i18n="lang.switch" aria-label="Switch language">English</button>
+        <button class="lang-toggle" id="lang-toggle" type="button" data-i18n="lang.switch" data-i18n-attr="aria-label:lang.label" aria-label="언어 전환">English</button>
       </div>
     </div>
   </header>
@@ -180,7 +181,7 @@
             <span class="sr-only" data-i18n="toolbar.search">검색</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             <input id="search" type="search" autocomplete="off" data-i18n-placeholder="toolbar.search" placeholder="게임명 · 모드명 · 엔진으로 검색">
-            <button class="search-clear" id="search-clear" type="button" hidden aria-label="Clear">×</button>
+            <button class="search-clear" id="search-clear" type="button" hidden data-i18n-attr="aria-label:toolbar.clear" aria-label="검색어 지우기">×</button>
           </label>
 
           <div class="selects">
@@ -191,7 +192,7 @@
             <label class="select">
               <span data-i18n="toolbar.os">오픈소스</span>
               <select id="filter-os" autocomplete="off">
-                <option value="all" data-i18n="toolbar.os.all">전체</option>
+                <option value="all" data-i18n="toolbar.os.all">오픈소스 전체</option>
                 <option value="yes" data-i18n="toolbar.os.yes">오픈소스</option>
                 <option value="partial" data-i18n="toolbar.os.partial">일부 공개</option>
                 <option value="no" data-i18n="toolbar.os.no">비공개</option>
@@ -222,7 +223,7 @@
           <button type="button" class="chip" data-bucket="beta" aria-pressed="false" data-i18n="bucket.beta">베타 · 부분</button>
           <button type="button" class="chip" data-bucket="early" aria-pressed="false" data-i18n="bucket.early">초기 · 알파</button>
           <button type="button" class="chip" data-bucket="stalled" aria-pressed="false" data-i18n="bucket.stalled">중단 · 미지원</button>
-          <button type="button" class="chip chip-preset" id="preset-untapped" aria-pressed="false" title="추정 판매량은 많은데 아직 코옵이 비어 있는 게임">
+          <button type="button" class="chip chip-preset" id="preset-untapped" aria-pressed="false" data-i18n-attr="title:toolbar.preset.untappedTip" title="추정 판매량은 많은데 아직 코옵이 비어 있는 게임">
             <span aria-hidden="true">🔥</span> <span data-i18n="toolbar.preset.untapped">판매량 큰 빈집</span>
           </button>
           <button type="button" class="chip chip-reset" id="reset-filters" hidden>

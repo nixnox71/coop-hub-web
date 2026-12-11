@@ -12,8 +12,9 @@
 
       "meta.title": "Co-op Hub Web Tracker — 싱글게임 코옵 모드 현황",
       "meta.description":
-        "싱글 플레이 게임을 친구와 함께 즐길 수 있게 만든 587개 프로젝트를 한눈에. 플레이 가능 여부, 공유 범위, 최근 활동, 공식 링크까지 6시간마다 자동 갱신됩니다.",
+        "싱글 플레이 게임을 친구와 함께 즐길 수 있게 만든 코옵 모드·패치 프로젝트를 한눈에. 플레이 가능 여부, 공유 범위, 최근 활동, 공식 링크까지 6시간마다 자동 갱신됩니다.",
 
+      "nav.sections": "섹션 이동",
       "nav.tracker": "트래커",
       "nav.recent": "최근 변경",
       "nav.safety": "안전 안내",
@@ -57,10 +58,11 @@
       "pc.release": "Steam · 직판 동시 출시 준비 중",
 
       "toolbar.search": "게임명 · 모드명 · 엔진으로 검색",
+      "toolbar.clear": "검색어 지우기",
       "toolbar.bucket": "상태",
       "toolbar.engine": "엔진",
       "toolbar.os": "오픈소스",
-      "toolbar.os.all": "전체",
+      "toolbar.os.all": "오픈소스 전체",
       "toolbar.os.yes": "오픈소스",
       "toolbar.os.partial": "일부 공개",
       "toolbar.os.no": "비공개",
@@ -109,6 +111,7 @@
       "card.more": "상세 보기",
       "toolbar.estimate": "추정 판매량은 스팀 공개 리뷰 수로 계산한 값입니다(Boxleiter 방식). 스팀은 실제 판매량을 공개하지 않습니다.",
       "toolbar.preset.untapped": "판매량 큰 빈집",
+      "toolbar.preset.untappedTip": "추정 판매량은 많은데 아직 코옵이 비어 있는 게임",
       "steam.title": "스팀 판매 · 리뷰 (추정)",
       "steam.app": "스팀 앱",
       "steam.reviews": "총 리뷰",
@@ -276,8 +279,9 @@
 
       "meta.title": "Co-op Hub Web Tracker — co-op mods for single-player games",
       "meta.description":
-        "587 community projects that turn single-player games into co-op nights, scored from groundwork to playable, with scope, last activity and official links. Rebuilt every 6 hours.",
+        "Community projects that turn single-player games into co-op nights, scored from groundwork to playable, with scope, last activity and official links. Rebuilt every 6 hours.",
 
+      "nav.sections": "Sections",
       "nav.tracker": "Tracker",
       "nav.recent": "Recent",
       "nav.safety": "Safety",
@@ -321,10 +325,11 @@
       "pc.release": "Launching on Steam and as a direct download",
 
       "toolbar.search": "Search game, mod or engine",
+      "toolbar.clear": "Clear search",
       "toolbar.bucket": "Status",
       "toolbar.engine": "Engine",
       "toolbar.os": "Open source",
-      "toolbar.os.all": "Any",
+      "toolbar.os.all": "OS: Any",
       "toolbar.os.yes": "Open source",
       "toolbar.os.partial": "Partly open",
       "toolbar.os.no": "Closed",
@@ -373,6 +378,7 @@
       "card.more": "Open details",
       "toolbar.estimate": "Estimated sales come from Steam's public review count (Boxleiter method). Steam never publishes actual sales.",
       "toolbar.preset.untapped": "Big & empty",
+      "toolbar.preset.untappedTip": "High estimated sales with stalled or missing co-op support",
       "steam.title": "Steam sales & reviews (est.)",
       "steam.app": "Steam app",
       "steam.reviews": "Total reviews",

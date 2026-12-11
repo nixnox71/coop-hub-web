@@ -308,7 +308,7 @@
     }
     if (number < 1000) return String(number);
     if (number < 10000) return number.toLocaleString("en-US");
-    if (number < 1000000) return trim((number / 1000).toFixed(number < 10000 ? 1 : 0)) + "K";
+    if (number < 1000000) return trim((number / 1000).toFixed(number < 100000 ? 1 : 0)) + "K";
     if (number < 1000000000) {
       const million = number / 1000000;
       return trim(million < 100 ? million.toFixed(1) : million.toFixed(0)) + "M";
