@@ -324,11 +324,14 @@ def test_desktop_sections_and_method(desktop):
     assert page.locator("#feed-list .feed-item").count() >= 4
     assert page.locator(".safety-list li").count() == 4
     assert page.locator(".kpi-card").count() == 5
-    # In-page anchors actually reach their sections.
+    # In-page anchors actually reach their sections. Poll with page.evaluate:
+    # wait_for_function() falls back to an in-page eval that the site's own
+    # Content-Security-Policy (script-src 'self') blocks.
     page.click(".nav a[href='#method']")
-    page.wait_for_function(
-        "document.getElementById('method').getBoundingClientRect().top < 420", timeout=12000
-    )
+    for _ in range(80):
+        if page.evaluate("document.getElementById('method').getBoundingClientRect().top") < 420:
+            break
+        page.wait_for_timeout(150)
     box = page.locator("#method").bounding_box()
     assert box, "method section has no layout box"
     # The section top sits just under the sticky header after the jump.
@@ -437,8 +440,7 @@ def test_desktop_steam_badges_present(desktop):
     assert page.locator(".card-steam").count() > 0
     pills = page.locator(".card-steam .steam-pill")
     assert pills.count() > 0
-    first = pills.first.inner_text()
-    assert "📦" in first or "💬" in first or "스팀 정보 없음" in first
+    assert page.locator(".card-steam .steam-pill .steam-ico svg").count() > 0
     # The estimate is labelled as an estimate, in one line, above the list.
     note = page.inner_text("#estimate-note")
     assert "리뷰" in note and "추정" in note

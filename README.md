@@ -8,8 +8,10 @@
 - **스팀 판매량 추정** — 게임별 스팀 리뷰 수로 추정 판매량(Boxleiter)을 계산해 배지로 보여 주고, 판매량·리뷰 순 정렬 지원
 - **한/영 전환** — 기본 한국어, 우측 상단 버튼으로 English (선택은 브라우저에 저장)
 - **공식 링크만 연결** — 실행 파일은 절대 직접 배포하지 않습니다
+- **SaveTime 교차 안내** — 점수 기준 아래 얇은 안내 카드로 자매 앱 SaveTime(세이브 백업)을 소개합니다. 링크는 `assets/js/app.js`의 `PROMO.savetimeUrl` 상수만 채우면 열리고, 비어 있으면 링크 없이 문구만 보입니다
+- **UI (2026-12-20)** — 네온 그라데이션·보라 포인트·이모지를 걷어내고 SteamDB / Modrinth / Linear 계열의 뉴트럴 다크 슬레이트 테마로 정리 (포인트 색 1개 `#4c8dff`)
 
-미리보기 이미지는 워크스페이스의 `downloads/coophub-web-preview-desktop.png`(데스크톱), `downloads/coophub-web-preview-mobile.png`(모바일)에 있습니다.
+미리보기 이미지는 워크스페이스의 `downloads/coophub_web_pc_top.png` · `coophub_web_pc_results.png` · `coophub_web_mobile_top.png` · `coophub_web_mobile_results.png` 등에 있습니다.
 
 ---
 
@@ -19,7 +21,7 @@
 coop-hub-web/
 ├─ index.html                     # 한 페이지 (히어로 · KPI · 트래커 · 피드 · 안전 · 점수 기준)
 ├─ assets/
-│  ├─ css/style.css               # 다크 게이밍 테마, 반응형 (모바일 390px까지)
+│  ├─ css/style.css               # 뉴트럴 다크-슬레이트 테마(포인트 1색), 반응형 (모바일 390px까지)
 │  ├─ js/i18n.js                  # 한국어/영어 문구 사전
 │  ├─ js/scoring.js               # 점수 등급·정렬·표시 로직
 │  ├─ js/app.js                   # 데이터 로딩, 검색·필터, 카드, 상세/CTA 모달

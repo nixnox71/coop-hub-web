@@ -12,6 +12,13 @@
   const PAGE_SIZE = 48;
   const ENGINE_LIMIT = 28;
 
+  /* SaveTime cross-promotion. Leave the URL empty until the Steam page or a
+     landing page exists; the link is then hidden and the note stands alone,
+     so nothing has to change in the markup when the AppID is confirmed. */
+  const PROMO = {
+    savetimeUrl: ""
+  };
+
   const state = {
     entries: [],
     meta: null,
@@ -58,6 +65,11 @@
     const num = Number(value);
     return Number.isInteger(num) && num > 0 ? num : 0;
   }
+
+  const ICON_PACKAGE =
+    '<svg viewBox="0 0 24 24" role="presentation"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  const ICON_REVIEWS =
+    '<svg viewBox="0 0 24 24" role="presentation"><path d="M4 5.5h16v10.5H9.5L5 19.5V16H4V5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
   function fmtNumber(value) {
     return Number(value || 0).toLocaleString(i18n.getLang() === "ko" ? "ko-KR" : "en-US");
@@ -464,7 +476,9 @@
           esc(t("card.salesTip")) +
           '" aria-label="' +
           esc(t("card.sales") + " " + est) +
-          '"><span class="steam-ico" aria-hidden="true">📦</span>' +
+          '"><span class="steam-ico" aria-hidden="true">' +
+          ICON_PACKAGE +
+          "</span>" +
           esc(est) +
           (steam.is_free ? '<span class="steam-free">F2P</span>' : "") +
           "</span>"
@@ -476,7 +490,9 @@
           esc(t("card.reviewsTip")) +
           '" aria-label="' +
           esc(t("card.reviews") + " " + reviews) +
-          '"><span class="steam-ico" aria-hidden="true">💬</span>' +
+          '"><span class="steam-ico" aria-hidden="true">' +
+          ICON_REVIEWS +
+          "</span>" +
           esc(reviews) +
           "</span>"
       );
@@ -871,6 +887,9 @@
       esc(t("modal.installCta")) +
       "</button>" +
       "</div>" +
+      '<p class="install-savetime">' +
+      esc(t("modal.installSave")) +
+      "</p>" +
       "</section>"
     );
   }
@@ -921,7 +940,22 @@
 
   /* ----------------------------------------------------------------- events */
 
+  function wirePromo() {
+    const url = safeHref(PROMO.savetimeUrl);
+    const link = document.getElementById("savetime-link");
+    const note = document.getElementById("savetime-note");
+    if (!link) return;
+    if (url) {
+      link.href = url;
+      link.hidden = false;
+      if (note) note.hidden = true;
+    } else {
+      link.hidden = true;
+    }
+  }
+
   function bind() {
+    wirePromo();
     dom.grid.addEventListener("click", function (event) {
       const card = event.target.closest(".card");
       if (card) openDetail(card.dataset.id);

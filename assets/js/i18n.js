@@ -51,11 +51,18 @@
       "pc.body":
         "PC용 Co-op Hub는 내 스팀 라이브러리를 읽어 설치된 게임 중 바로 코옵이 되는 것만 골라 주고, 원클릭 설치와 자동 백업·복원까지 처리합니다.",
       "pc.button": "Co-op Hub PC 미리 보기",
-      "pc.note": "웹 트래커는 무료로 계속 열려 있습니다.",
+      "pc.note": "PC 앱도 웹 트래커도 무료로 열려 있습니다.",
       "pc.tag.steam": "Steam 라이브러리 연동",
       "pc.tag.langs": "8개 언어",
       "pc.tag.backup": "원본 자동 백업",
-      "pc.release": "Steam · 직판 동시 출시 준비 중",
+      "pc.release": "무료 배포 준비 중 · 세이브 백업은 SaveTime",
+
+      "savetime.kicker": "세이브 백업",
+      "savetime.title": "모드를 붙이기 전에, 세이브부터 백업하세요.",
+      "savetime.body":
+        "코옵 모드는 게임 파일을 바꿉니다. SaveTime은 세이브 폴더를 자동으로 백업하고, 문제가 생기면 한 번에 되돌립니다.",
+      "savetime.cta": "SaveTime 보기",
+      "savetime.note": "세이브 백업 앱 · 스팀 출시 준비 중",
 
       "toolbar.search": "게임명 · 모드명 · 엔진으로 검색",
       "toolbar.clear": "검색어 지우기",
@@ -210,6 +217,7 @@
       "modal.installStep2": "모드 다운로드 + 원본 자동 백업",
       "modal.installStep3": "문제가 생기면 백업 복원 한 번",
       "modal.installCta": "PC 앱 살펴보기",
+      "modal.installSave": "모드 설치 전 세이브 백업을 권장합니다 · SaveTime",
       "modal.notFound": "프로젝트 정보를 찾을 수 없습니다.",
 
       "recent.title": "최근 변경 피드",
@@ -318,11 +326,18 @@
       "pc.body":
         "Co-op Hub for PC reads your Steam library, shows only the installed games that have a co-op project, and handles one-click installs with automatic backups and restore.",
       "pc.button": "Preview Co-op Hub for PC",
-      "pc.note": "The web tracker stays free.",
+      "pc.note": "Both the PC app and the web tracker are free.",
       "pc.tag.steam": "Steam library scan",
       "pc.tag.langs": "8 languages",
       "pc.tag.backup": "Automatic backups",
-      "pc.release": "Launching on Steam and as a direct download",
+      "pc.release": "Free release in the works · save backups by SaveTime",
+
+      "savetime.kicker": "Save backups",
+      "savetime.title": "Back up your saves before a mod touches the game.",
+      "savetime.body":
+        "Co-op mods replace game files. SaveTime backs up your save folders automatically and restores them in one click if anything breaks.",
+      "savetime.cta": "See SaveTime",
+      "savetime.note": "Save backup app · coming to Steam",
 
       "toolbar.search": "Search game, mod or engine",
       "toolbar.clear": "Clear search",
@@ -477,6 +492,7 @@
       "modal.installStep2": "Downloads the mod, backs up the originals",
       "modal.installStep3": "One-click restore if anything breaks",
       "modal.installCta": "See the PC app",
+      "modal.installSave": "We recommend backing up your saves first · SaveTime",
       "modal.notFound": "This project could not be found.",
 
       "recent.title": "Recent changes",
